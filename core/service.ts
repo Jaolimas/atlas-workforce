@@ -1,12 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assignSeeds } from '../shared/appearance'
 import type { ActivityEvent, EventQuery, LiveUpdate } from '../shared/events'
-import type { Autonomy, Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, DocumentInfo, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, Snapshot, WorkItem } from '../shared/types'
+import type { Autonomy, Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, DocumentInfo, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, SessionMemory, Snapshot, WorkItem } from '../shared/types'
 import { LIMITS, officeModelFor } from '../shared/types'
 import { listDocuments } from './company/documents'
 import { receiveInto, skillNames, type PickedFile } from './company/folders'
+import { changeNotes, earlierNotes, readNotes, renderMemory, writeMemory } from './company/sessionMemory'
 import { WorkLog } from './company/work'
 import { UserError } from './errors'
 import { log, redact } from './logger'
@@ -39,7 +40,7 @@ export class AtlasService {
   onSessions: () => void = () => {}
   onWork: (sessionId: string, item: WorkItem) => void = () => {}
 
-  constructor(readonly repo: Repository, private opts: { demoSpeed?: number } = {}) {
+  constructor(readonly repo: Repository, private opts: { dir: string; demoSpeed?: number }) {
     this.server = new IngestServer({
       sessions: () => [...this.live.values()].map(l => ({ id: l.row.id, token: l.row.token })),
       hook: (id, body, closed) => { const l = this.live.get(id); if (!(l?.runtime instanceof ClaudeRuntime)) return null; l.work.hook(body, MAIN_KEY); return l.runtime.hook(body, closed) },
@@ -95,6 +96,7 @@ export class AtlasService {
     this.repo.setSetting(`hooks:${id}`, null)
     for (const k of ['interview', 'conexoes', 'autonomia', 'regras', 'rotinas', 'conversa', 'execucoes', 'autores', 'documentos', 'necessidades']) this.repo.setSetting(`${k}:${id}`, null)
     this.repo.removeSession(id)
+    try { rmSync(join(this.opts.dir, 'sessoes', id), { recursive: true, force: true }) } catch (e) { log('warn', 'Memória da sessão não removida', e) }
     if (this.repo.prefs().activeSessionId === id) this.setPrefs({ activeSessionId: null })
     this.onSessions()
   }
@@ -210,6 +212,7 @@ export class AtlasService {
       link: { state: 'disconnected', detail: 'Conectando…', hooks: false, lastEventAt: Math.max(0, ...last.values()) || null },
     }
     this.live.set(row.id, l)
+    this.remember(row.id)
     if (this.hooksOn(row.id)) try { this.writeHooks(row.id, true) } catch (e) { log('warn', 'Hooks não reativados', e) }
     if (l.runtime instanceof ClaudeRuntime) l.runtime.known(this.repo.setting<string[]>(`execucoes:${row.id}`) ?? [])
     void l.runtime.start({
@@ -319,6 +322,26 @@ export class AtlasService {
   forgetRules(id: string) { this.need(id); this.repo.setSetting(`regras:${id}`, null) }
   ranHere(id: string, run: string) { const l = this.need(id); if (l.runtime instanceof ClaudeRuntime) l.runtime.known([run]); const all = this.repo.setting<string[]>(`execucoes:${id}`) ?? []; if (!all.includes(run)) this.repo.setSetting(`execucoes:${id}`, [...all, run].slice(-200)) }
 
+  // Memória da sessão ---------------------------------------------------------------------------
+  /** Cada sessão tem o seu MEMORY.md, na pasta de dados do ATLAS. O id vem sempre de uma sessão aberta. */
+  memoryFile(id: string) { this.need(id); return join(this.opts.dir, 'sessoes', id, 'MEMORY.md') }
+  sessionNotes(id: string) { return readNotes(this.memoryFile(id)) ?? '' }
+  /** Regrava o arquivo com as anotações que estão nele e a conversa guardada. Cria na primeira vez. */
+  remember(id: string) { try { this.saveNotes(id, this.notesNow(id)) } catch (e) { log('warn', 'Memória da sessão não gravada', e) } }
+  private notesNow(id: string) {
+    const notes = readNotes(this.memoryFile(id)); if (notes !== null) return notes
+    const l = this.need(id), path = l.row.projectPath
+    // A memória antiga era uma só por pasta. Se outra sessão usa a mesma pasta, não dá para saber de quem ela é.
+    return path && l.row.runtime === 'claude' && !this.repo.sessions().some(s => s.id !== id && s.projectPath === path) ? earlierNotes(l.byKey.get(MAIN_KEY)?.memoryPath ?? null) : ''
+  }
+  private saveNotes(id: string, notes: string) { writeMemory(this.memoryFile(id), renderMemory(this.repo.company(id)?.name ?? 'Empresa', notes, this.repo.messages(id, 'consult', 100))) }
+  annotate(id: string, add: string[], remove: string[]) {
+    const next = changeNotes(this.notesNow(id), add, remove)
+    if (next === null) throw new UserError('A memória desta sessão está cheia. Remova ou junte anotações antigas antes de somar outras.')
+    this.saveNotes(id, next)
+  }
+  sessionMemory(id: string): SessionMemory { const path = this.memoryFile(id); if (!existsSync(path)) this.remember(id); return { path, notes: this.sessionNotes(id), messages: this.repo.messages(id, 'consult', 100).length, updatedAt: existsSync(path) ? statSync(path).mtimeMs : null } }
+
   // Consultas ----------------------------------------------------------------------------------
   private need(id: string) { const l = this.live.get(id); if (!l) throw new UserError('Sessão não encontrada ou ainda em configuração.'); return l }
   metrics(id: string): Metrics {
@@ -337,7 +360,10 @@ export class AtlasService {
   memory(id: string, agentId: string) {
     const l = this.need(id), a = l.agents.find(x => x.id === agentId)
     if (!a) throw new UserError('Agente não encontrado nesta sessão.')
-    return readMemory(a, l.row.projectPath)
+    const own = readMemory(a, l.row.projectPath); if (a.key !== MAIN_KEY) return own
+    // Quem conversa aqui é a sessão principal: vale a memória da sessão. A do Claude Code, usada fora do ATLAS, vem depois.
+    const m = this.sessionMemory(id)
+    return { available: true, path: m.path, content: `${m.notes || 'Nada anotado ainda.'}${own.available ? `\n\n## Fora do ATLAS, nesta pasta\n\n${own.content}` : ''}`, updatedAt: m.updatedAt, reason: null }
   }
 
   // Conexão e preferências ---------------------------------------------------------------------

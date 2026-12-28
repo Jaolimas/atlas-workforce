@@ -157,7 +157,7 @@ describe('chat', () => {
     expect(deltas.map(d => d.kind)).toEqual(['start', 'tool', 'tool', 'text', 'done'])
     const sent = JSON.stringify(api.bodies[1].messages)
     expect(sent).toContain('Campanha Alfa'); expect(sent).toContain('Alfa'); expect(sent).not.toContain('SEGREDO-BETA')
-    expect(api.bodies[0].tools.map((t: any) => t.name)).toEqual(['visao_geral', 'listar_agentes', 'detalhar_agente', 'consultar_eventos', 'listar_aprovacoes'])
+    expect(api.bodies[0].tools.map((t: any) => t.name)).toEqual(['visao_geral', 'listar_agentes', 'detalhar_agente', 'consultar_eventos', 'listar_aprovacoes', 'anotar_memoria'])
     expect(chat.history(s.session.id, 'consult').map(m => m.role)).toEqual(['user', 'assistant'])
     expect(chat.history(other.session.id, 'consult')).toHaveLength(0)
     expect(JSON.stringify(svc.repo.db.prepare('SELECT * FROM settings').all())).not.toContain('sk-ant')

@@ -92,6 +92,8 @@ export interface ApprovalRequest { tool: string; cwd: string | null; fields: { k
 export type ApprovalDecision = 'approve' | 'deny' | 'release' | 'always'
 export interface Approval { id: string; sessionId: string; agentId: string | null; title: string; description: string; context: string; status: ApprovalStatus; createdAt: number; resolvedAt: number | null; request?: ApprovalRequest }
 
+/** O MEMORY.md de uma sessão do ATLAS: o que o Claude anotou e a conversa com ele. */
+export interface SessionMemory { path: string; notes: string; messages: number; updatedAt: number | null }
 export interface AgentMemory { available: boolean; path: string | null; content: string; updatedAt: number | null; reason: string | null }
 
 export interface Metrics { agents: number; working: number; waiting: number; idle: number; error: number; disconnected: number; tasksRunning: number; tasksCompleted: number; tasksFailed: number; approvalsPending: number }

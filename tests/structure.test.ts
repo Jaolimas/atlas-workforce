@@ -38,7 +38,7 @@ describe('trava de estrutura', () => {
     expect(() => svc.proposeDemo(id)).toThrow()
   })
   it('a API não oferece canal de escrita estrutural e valida entradas', () => {
-    expect(CHANNELS.filter(c => /agent|department|skill|memory|office|approve|reject/i.test(c))).toEqual(['memory', 'suggestDepartments'])
+    expect(CHANNELS.filter(c => /agent|department|skill|memory|office|approve|reject/i.test(c))).toEqual(['memory', 'suggestDepartments', 'sessionMemory', 'openSessionMemory'])
     expect(Object.keys(schemas).sort()).toEqual([...CHANNELS].sort())
     expect(schemas.memory.safeParse(['../../x', 'y']).success).toBe(false)
     expect(schemas.events.safeParse([crypto.randomUUID(), { cursor: "1' OR 1=1" }]).success).toBe(false)

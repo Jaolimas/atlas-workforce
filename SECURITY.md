@@ -27,6 +27,7 @@
 - `.claude/settings.local.json` do projeto, só ao ligar o tempo real. Os avisos saem ao fechar o ATLAS ou remover a sessão. Na primeira vez, se o arquivo já existir, uma cópia fica em `settings.local.json.atlas-backup`.
 - Um projeto novo, na pasta que você escolher, quando a empresa nasce de uma entrevista ou conversa.
 - `.claude/agent-memory/<agente>/MEMORY.md` e a linha `memory: project` nos agentes do projeto que não têm memória. Agentes da sua pasta de usuário não são alterados.
+- Nada da memória das sessões: o `MEMORY.md` de cada uma, com as anotações do Claude e as últimas 100 mensagens, fica em `sessoes/` na pasta de dados do ATLAS, sem cifra, e sai junto com a sessão. Texto com cara de credencial é trocado por `[REDACTED]`.
 - As skills da pasta que você escolher, copiadas para `.claude/skills/`. A cópia perde as permissões (`allowed-tools`) e os comandos automáticos (`hooks`), não leva arquivos ocultos, programas nem chaves, e nunca troca uma skill existente. O que a skill mandar fazer passa pelas mesmas aprovações.
 - Os documentos e links que você envia, copiados para `documentos/`, e o que os agentes produzem na pasta da empresa.
 

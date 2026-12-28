@@ -1,5 +1,11 @@
 # Mudanças
 
+## 0.5.0, 28/12/2026
+- Cada sessão tem o próprio `memory.md`: decisões, preferências e pendências que o Claude anota, mais as últimas 100 mensagens da conversa. Uma sessão não vê a memória da outra, mesmo quando as duas usam a mesma pasta.
+- Botão de memória no Chat Claude e em Sessões. Para mudar, peça na conversa ou edite o arquivo.
+- Limpar a conversa mantém as anotações. Remover a sessão apaga o arquivo.
+- As anotações que o Claude Code já tinha feito na pasta entram na memória da sessão, sem mudar os arquivos dele. Se duas sessões usam a mesma pasta, elas não são importadas.
+
 ## 0.4.1, 28/12/2026
 - Limites do plano do Claude acima dos botões de visualização: quanto foi usado, quanto resta e quando renova, nas 5 horas e na semana. Só aparecem com a conta do Claude conectada.
 

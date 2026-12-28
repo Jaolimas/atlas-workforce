@@ -94,6 +94,7 @@ function registerApi(s: AtlasService, chat: ChatService, updater: Updater, recov
     setHooks: async (id, on) => s.setHooks(id, on), endpoint: async id => s.endpoint(id),
     claudeStatus: async () => chat.status(), claudeUsage: async force => chat.usage(force), claudeAccount: async () => chat.accountInfo(), claudeLogin: async () => { const r = await chat.login(u => push('loginUrl', u)); win?.focus(); return r }, claudeLoginCancel: async () => chat.cancelLogin(), claudeConnect: async k => chat.connect(k), claudeDisconnect: async () => chat.disconnect(), claudeModel: async m => { chat.setModel(m as never); return chat.status() },
     chatHistory: async (id, c) => chat.history(id, c), chatCancel: async (id, c) => chat.cancel(id, c), chatClear: async (id, c) => chat.clear(id, c),
+    sessionMemory: async id => s.sessionMemory(id), openSessionMemory: async id => { const e = await shell.openPath(s.sessionMemory(id).path); if (e) shell.showItemInFolder(s.memoryFile(id)) },
     chatSend: async (id, c, text, tokens) => {
       const attached = tokens.map(t => files.get(t)).filter(f => !!f)
       if (!text.trim() && !attached.length) throw new UserError('Escreva uma mensagem.')
@@ -169,7 +170,7 @@ else {
     session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === 'clipboard-sanitized-write'))
 
     const { db, recovered } = openDatabase(dir)
-    svc = new AtlasService(new Repository(db))
+    svc = new AtlasService(new Repository(db), { dir })
     const account = new ClaudeAccount(join(dir, 'claude'), () => (!app.isPackaged && process.env.ATLAS_CLAUDE_PATH) || findClaude())
     const browser = new Browser(() => win, !app.isPackaged && process.env.ATLAS_BROWSER_LOCAL === '1')
     const hub = new ConnectionHub(svc.repo, {

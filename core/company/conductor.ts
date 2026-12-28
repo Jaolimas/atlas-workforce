@@ -21,7 +21,7 @@ import { WRITES } from './work'
 
 type DistributiveOmit<T, K extends keyof any> = T extends unknown ? Omit<T, K> : never
 type NewCard = DistributiveOmit<Card, 'id'>
-export interface RunInput { sessionId: string; prompt: string; past: string; model: string; signal: AbortSignal; readTools: PlainTool[]; onText: (t: string) => void; onBlock: () => void; onStep: (label: string) => void }
+export interface RunInput { sessionId: string; prompt: string; past: string; model: string; signal: AbortSignal; readTools: PlainTool[]; /** Memória desta sessão, para as instruções. */ memory: string; onText: (t: string) => void; onBlock: () => void; onStep: (label: string) => void }
 
 const DOCS = 'documentos'
 const HOOKS: HookEvent[] = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied', 'SubagentStart', 'SubagentStop', 'Stop', 'StopFailure']
@@ -121,7 +121,8 @@ export class Conductor {
           abortController: abort, pathToClaudeCodeExecutable: this.account.exe(), cwd: root, model: o.model, effort: 'medium', resume,
           env: { ...cleanEnv(), MCP_TOOL_TIMEOUT: '86400000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' },
           settingSources: ['project'], strictMcpConfig: true, mcpServers: servers, additionalDirectories: gear.folders, permissionMode: 'default',
-          settings: { disableSkillShellExecution: true }, systemPrompt: { type: 'preset', preset: 'claude_code', append: this.brief(sid, gear) }, agents: this.agents(sid, names),
+          // A memória automática do Claude Code é uma só por pasta e misturaria sessões: aqui vale o MEMORY.md da sessão.
+          settings: { disableSkillShellExecution: true, autoMemoryEnabled: false }, systemPrompt: { type: 'preset', preset: 'claude_code', append: `${this.brief(sid, gear)}\n\n${o.memory}` }, agents: this.agents(sid, names),
           includePartialMessages: true, forwardSubagentText: true, hooks: Object.fromEntries(HOOKS.map(h => [h, [{ hooks: [observe] }]])),
           canUseTool: (name, input, x) => this.permit(sid, name, input, { run, call: x.toolUseID, agentId: x.agentID, agentType: x.agentID ? subs.get(x.agentID) : undefined, signal: x.signal, gear, root }),
         },
