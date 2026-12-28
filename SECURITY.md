@@ -31,7 +31,7 @@
 - Os documentos e links que você envia, copiados para `documentos/`, e o que os agentes produzem na pasta da empresa.
 
 ## Login com a conta do Claude
-O ATLAS abre o login do Claude Code oficial já instalado (`claude auth login`). A senha é digitada na página da Anthropic e a credencial fica no Claude Code. O ATLAS só pergunta se há login e qual é o plano; não lê, recebe nem grava a credencial, e descarta o e-mail. As chamadas passam pelo mesmo programa, sem alteração. Na entrevista, as ferramentas de arquivo e terminal ficam desligadas; no trabalho da empresa, seguem as regras de aprovação acima.
+O ATLAS abre o login do Claude Code oficial já instalado (`claude auth login`). A senha é digitada na página da Anthropic e a credencial fica no Claude Code. O ATLAS só pergunta se há login e qual é o plano; não lê, recebe nem grava a credencial, e descarta o e-mail. As chamadas passam pelo mesmo programa, sem alteração. Na entrevista, as ferramentas de arquivo e terminal ficam desligadas; no trabalho da empresa, seguem as regras de aprovação acima. Os limites do plano vêm do próprio Claude Code, pelo SDK oficial, só como porcentagem e horário de renovação.
 
 **Limite de uso.** Os [termos da Anthropic](https://code.claude.com/docs/en/legal-and-compliance) não permitem que terceiros ofereçam o login do claude.ai em seus aplicativos sem aprovação prévia. O uso pessoal com o seu próprio Claude Code é uma coisa; distribuir o ATLAS com essa opção é outra. Antes de abrir o projeto ao público, obtenha a aprovação ou mantenha só a chave da API.
 

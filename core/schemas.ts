@@ -27,7 +27,7 @@ export const schemas: Record<keyof AtlasApi, z.ZodType<any[]>> = {
   pickProject: z.tuple([id, z.boolean()]), proposeFromClaudeSession: z.tuple([id, id, z.boolean()]), rescanProject: z.tuple([id, z.boolean()]), proposeDemo: z.tuple([id]), proposal: z.tuple([id]),
   suggestDepartments: z.tuple([id]), commit: z.tuple([id, commit]), claudeSessions: z.tuple([]),
   setHooks: z.tuple([id, z.boolean()]), endpoint: z.tuple([id]),
-  claudeStatus: z.tuple([]), claudeAccount: z.tuple([]), claudeLogin: z.tuple([]), claudeLoginCancel: z.tuple([]), claudeConnect: z.tuple([z.string().trim().min(20).max(300).nullable()]), claudeDisconnect: z.tuple([]), claudeModel: z.tuple([z.enum(CHAT_MODELS)]),
+  claudeStatus: z.tuple([]), claudeUsage: z.tuple([z.boolean()]), claudeAccount: z.tuple([]), claudeLogin: z.tuple([]), claudeLoginCancel: z.tuple([]), claudeConnect: z.tuple([z.string().trim().min(20).max(300).nullable()]), claudeDisconnect: z.tuple([]), claudeModel: z.tuple([z.enum(CHAT_MODELS)]),
   chatHistory: z.tuple([id, channel]), chatSend: z.tuple([id, channel, z.string().max(20_000), z.array(id).max(10)]), chatCancel: z.tuple([id, channel]), chatClear: z.tuple([id, channel]), pickTextFiles: z.tuple([]), pickDocuments: z.tuple([]), pickFolder: z.tuple([]),
   company: z.tuple([id]), autonomy: z.tuple([id, z.enum(['ask', 'auto', 'full'])]), forgetRules: z.tuple([id]), cards: z.tuple([id]),
   answerCard: z.tuple([id, id, z.strictObject({ answers: z.record(z.string().max(2000), z.string().max(4000)).optional(), links: links.optional(), verdict: z.enum(['approved', 'changes']).optional(), comment: z.string().max(4000).optional() }).nullable(), z.array(id).max(10)]), interviewFiles: z.tuple([id, z.string().max(20), z.array(id).max(10), links]),

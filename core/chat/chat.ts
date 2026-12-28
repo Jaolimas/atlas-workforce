@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { z } from 'zod'
 import { EVENT_TYPES } from '../../shared/events'
-import type { AgentDraft, AgentModel, ChatChannel, ChatDelta, ChatMessage, ClaudeAccountInfo, ClaudeStatus, CompanyProposal, CompanyState, Interview, NeedsReport } from '../../shared/types'
+import type { AgentDraft, AgentModel, ChatChannel, ChatDelta, ChatMessage, ClaudeAccountInfo, ClaudeStatus, PlanUsage, CompanyProposal, CompanyState, Interview, NeedsReport } from '../../shared/types'
 import { LIMITS, STATE_LABEL } from '../../shared/types'
 import { asLink } from '../../shared/links'
 import { ClaudeAccount, AccountError, explainAccount, type PlainTool } from '../claude/account'
@@ -162,6 +162,7 @@ export class ChatService {
   private routing = new Map<string, Promise<void>>()
   private plan: string | null = null
   private loggedOut = false
+  private limits: { value: PlanUsage | null; tried: number; busy: Promise<PlanUsage | null> | null } = { value: null, tried: 0, busy: null }
   constructor(private svc: AtlasService, private keys: KeyStore, private baseURL?: string, private account = new ClaudeAccount('.'), private conductor: Conductor | null = null) {}
 
   // Conexão ------------------------------------------------------------------------------------
@@ -178,6 +179,16 @@ export class ChatService {
     const a = await this.account.info(); this.plan = a.plan; this.loggedOut = !a.loggedIn
     this.onStatus(await this.status())
   }
+  /** Limites do plano. Uma leitura vale por um minuto e, se a próxima falhar, a última continua valendo com o horário dela. */
+  async usage(force = false, now = Date.now()): Promise<PlanUsage | null> {
+    if (this.mode() !== 'account' || this.loggedOut) return null
+    const l = this.limits
+    if (l.busy) return l.busy
+    if (now - l.tried < (force ? 5_000 : 60_000)) return l.value
+    l.tried = now
+    l.busy = this.account.limits().then(limits => { l.value = { limits, at: now } }, e => log('warn', 'Limites do plano não lidos', e)).then(() => { l.busy = null; return l.value })
+    return l.busy
+  }
   accountInfo(): Promise<ClaudeAccountInfo> { return this.account.info() }
   /** Usa o login que o Claude Code já tem ou abre o oficial no navegador. */
   async login(onUrl: (url: string) => void): Promise<ClaudeStatus> {
@@ -186,7 +197,7 @@ export class ChatService {
     if (!a.loggedIn) a = await this.account.login(onUrl)
     if (!a.loggedIn) throw new UserError('O login não foi concluído. Tente de novo.')
     await this.keys.clear()
-    this.plan = a.plan; this.loggedOut = false; this.svc.repo.setSetting('claudeAuth', 'account')
+    this.plan = a.plan; this.loggedOut = false; this.limits = { value: null, tried: 0, busy: null }; this.svc.repo.setSetting('claudeAuth', 'account')
     return this.status()
   }
   cancelLogin() { this.account.cancelLogin() }

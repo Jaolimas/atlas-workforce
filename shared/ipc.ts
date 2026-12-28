@@ -1,5 +1,5 @@
 import type { EventPage, EventQuery, LiveUpdate } from './events'
-import type { AgentMemory, AgentModel, Approval, ApprovalDecision, Autonomy, BrowserState, Card, CardReply, ChatChannel, ChatDelta, ChatMessage, ClaudeAccountInfo, ClaudeSessionInfo, ClaudeStatus, CompanyProposal, CompanyState, ConnectorInfo, DocumentInfo, DocumentView, Interview, NeedsReport, OfficeStyle, Preferences, Routine, Session, Snapshot, Task, UpdateState, WorkItem } from './types'
+import type { AgentMemory, AgentModel, Approval, ApprovalDecision, Autonomy, BrowserState, Card, CardReply, ChatChannel, ChatDelta, ChatMessage, ClaudeAccountInfo, ClaudeSessionInfo, ClaudeStatus, PlanUsage, CompanyProposal, CompanyState, ConnectorInfo, DocumentInfo, DocumentView, Interview, NeedsReport, OfficeStyle, Preferences, Routine, Session, Snapshot, Task, UpdateState, WorkItem } from './types'
 
 export type SessionSummary = Session & { name: string | null; agents: number }
 export interface CommitInput { name: string; description: string; style: OfficeStyle; departments: { name: string; managerKey: string | null; agentKeys: string[] }[]; models?: Record<string, AgentModel> }
@@ -44,6 +44,8 @@ export interface AtlasApi {
   endpoint(id: string): Promise<string>
 
   claudeStatus(): Promise<ClaudeStatus>
+  /** Limites do plano da conta; null com chave de API ou quando o Claude não informa. */
+  claudeUsage(force: boolean): Promise<PlanUsage | null>
   claudeAccount(): Promise<ClaudeAccountInfo>
   claudeLogin(): Promise<ClaudeStatus>
   claudeLoginCancel(): Promise<void>
@@ -103,5 +105,5 @@ export interface AtlasApi {
 }
 export interface AtlasEvents { update: LiveUpdate; sessions: null; chat: ChatDelta; proposal: { draftId: string; proposal: CompanyProposal }; loginUrl: string; claude: ClaudeStatus; updater: UpdateState; cards: { sessionId: string; cards: Card[] }; work: { sessionId: string; item: WorkItem }; browser: { sessionId: string; state: BrowserState }; connections: null }
 
-export const CHANNELS = ['sessions', 'createDraft', 'removeSession', 'snapshot', 'events', 'tasks', 'approvals', 'memory', 'decide', 'interview', 'interviewAnswer', 'interviewBack', 'interviewCancel', 'routeModels', 'pickProject', 'proposeFromClaudeSession', 'rescanProject', 'proposeDemo', 'proposal', 'suggestDepartments', 'commit', 'claudeSessions', 'setHooks', 'endpoint', 'claudeStatus', 'claudeAccount', 'claudeLogin', 'claudeLoginCancel', 'claudeConnect', 'claudeDisconnect', 'claudeModel', 'chatHistory', 'chatSend', 'chatCancel', 'chatClear', 'pickTextFiles', 'pickDocuments', 'pickFolder', 'company', 'autonomy', 'forgetRules', 'cards', 'answerCard', 'interviewFiles', 'routines', 'saveRoutine', 'removeRoutine', 'connections', 'connect', 'connectCancel', 'useConnection', 'forgetConnection', 'needs', 'findNeeds', 'work', 'documents', 'viewDocument', 'openDocument', 'showDocument', 'browser', 'browserGo', 'browserFrame', 'updateState', 'updateCheck', 'updateDownload', 'updateInstall', 'prefs', 'setPrefs', 'openLogs', 'appInfo'] as const satisfies readonly (keyof AtlasApi)[]
+export const CHANNELS = ['sessions', 'createDraft', 'removeSession', 'snapshot', 'events', 'tasks', 'approvals', 'memory', 'decide', 'interview', 'interviewAnswer', 'interviewBack', 'interviewCancel', 'routeModels', 'pickProject', 'proposeFromClaudeSession', 'rescanProject', 'proposeDemo', 'proposal', 'suggestDepartments', 'commit', 'claudeSessions', 'setHooks', 'endpoint', 'claudeStatus', 'claudeUsage', 'claudeAccount', 'claudeLogin', 'claudeLoginCancel', 'claudeConnect', 'claudeDisconnect', 'claudeModel', 'chatHistory', 'chatSend', 'chatCancel', 'chatClear', 'pickTextFiles', 'pickDocuments', 'pickFolder', 'company', 'autonomy', 'forgetRules', 'cards', 'answerCard', 'interviewFiles', 'routines', 'saveRoutine', 'removeRoutine', 'connections', 'connect', 'connectCancel', 'useConnection', 'forgetConnection', 'needs', 'findNeeds', 'work', 'documents', 'viewDocument', 'openDocument', 'showDocument', 'browser', 'browserGo', 'browserFrame', 'updateState', 'updateCheck', 'updateDownload', 'updateInstall', 'prefs', 'setPrefs', 'openLogs', 'appInfo'] as const satisfies readonly (keyof AtlasApi)[]
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }

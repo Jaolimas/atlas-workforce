@@ -1,5 +1,8 @@
 # Mudanças
 
+## 0.4.1, 28/12/2026
+- Limites do plano do Claude acima dos botões de visualização: quanto foi usado, quanto resta e quando renova, nas 5 horas e na semana. Só aparecem com a conta do Claude conectada.
+
 ## 0.4.0, 28/12/2026
 - Aba Arquivos: tudo o que os agentes geraram, por sessão, com busca e filtro por tipo. Áudio, vídeo, imagem e PDF abrem no próprio programa.
 - Arquivos criados por comandos e conexões também são registrados, com o agente que os gerou.

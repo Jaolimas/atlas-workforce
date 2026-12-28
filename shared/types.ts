@@ -103,6 +103,9 @@ export type ChatChannel = 'consult' | 'design'
 export interface ChatDelta { sessionId: string; channel: ChatChannel; messageId: string; kind: 'start' | 'text' | 'tool' | 'done' | 'error' | 'proposal'; text?: string; proposal?: CompanyProposal }
 
 export interface ClaudeStatus { configured: boolean; source: 'account' | 'stored' | 'environment' | null; plan: string | null; hint: string | null; model: string }
+/** Quanto de um limite do plano já foi usado, em porcentagem. O Claude não informa a quantidade de tokens. */
+export interface PlanLimit { id: string; label: string; used: number; resetsAt: number | null }
+export interface PlanUsage { limits: PlanLimit[]; at: number }
 export interface ClaudeAccountInfo { installed: boolean; loggedIn: boolean; plan: string | null }
 export interface UpdateState { state: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error'; version?: string; percent?: number; message?: string }
 export interface ClaudeSessionInfo { id: string; title: string; projectPath: string | null; lastModified: number }

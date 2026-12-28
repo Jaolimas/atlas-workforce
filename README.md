@@ -7,7 +7,7 @@
 As imagens e o [vídeo](docs/imagens/demonstracao.mp4) usam a demonstração embutida, com atividade simulada.
 
 ## Instalar
-Baixe `ATLAS-Setup-0.4.0.exe` na página de versões (Releases) do repositório e execute. O instalador não tem assinatura digital, então o Windows pode mostrar um aviso do SmartScreen.
+Baixe `ATLAS-Setup-0.4.1.exe` na página de versões (Releases) do repositório e execute. O instalador não tem assinatura digital, então o Windows pode mostrar um aviso do SmartScreen.
 
 ## Usar
 1. **Entrar com a sua conta do Claude**, pelo login oficial do Claude Code. Uma chave da API também serve.
@@ -22,7 +22,7 @@ Baixe `ATLAS-Setup-0.4.0.exe` na página de versões (Releases) do repositório 
 
 O modo **Tudo automático** é o padrão: a empresa trabalha sozinha e para só para você avaliar roteiro, áudio, vídeo e versão final, com os arquivos na própria conversa. Compras, exclusões, segredos e mudanças no computador ainda pedem você. O modo **Pedir aprovação** pergunta antes de pesquisar, abrir sites e gravar. O modo **Autônomo** libera isso, mas comandos, envios, formulários e mudanças fora da pasta da empresa continuam pedindo você. Rotinas só rodam com o ATLAS aberto. Comandar a empresa exige a conta do Claude; com a chave da API, o chat só consulta.
 
-Com a conta, o uso conta no limite do seu plano. Com a chave, é cobrado pela API. O botão no canto inferior esquerdo busca versões novas.
+Com a conta, o uso conta no limite do seu plano, e o ATLAS mostra acima do prédio quanto resta e quando renova. Com a chave, é cobrado pela API. O botão no canto inferior esquerdo busca versões novas.
 
 > **Antes de distribuir a outras pessoas:** a Anthropic não permite que aplicativos de terceiros ofereçam o login do claude.ai sem aprovação prévia. Peça essa aprovação ou deixe só a chave da API. Veja [segurança](SECURITY.md#login-com-a-conta-do-claude).
 

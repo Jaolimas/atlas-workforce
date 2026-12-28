@@ -4,9 +4,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { McpClaudeAIProxyServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
-import type { ClaudeAccountInfo } from '../../shared/types'
+import type { ClaudeAccountInfo, PlanLimit } from '../../shared/types'
 import { log } from '../logger'
 import { UserError } from '../errors'
+import { planLimits } from './usage'
 
 const EXE = process.platform === 'win32' ? 'claude.exe' : 'claude'
 const versions = (root: string): string[] => {
@@ -94,6 +95,18 @@ export class ClaudeAccount {
       for (const stop = Date.now() + 25_000; Date.now() < stop && (!list.length || list.some(s => s.status === 'pending')); list = await q.mcpServerStatus()) { if (!list.length && Date.now() > stop - 17_000) break; await new Promise(r => setTimeout(r, 600)) }
       return list.flatMap(s => (s.scope === 'claudeai' && s.config && 'type' in s.config && s.config.type === 'claudeai-proxy' ? [{ name: s.name.replace(/^claude\.ai /, ''), connected: s.status === 'connected', config: s.config, tools: (s.tools ?? []).map(t => ({ name: t.name, readOnly: t.annotations?.readOnly === true })) }] : []))
     } finally { end(); abortController.abort() }
+  }
+  /** Pergunta ao Claude Code os limites do plano, os mesmos do comando /usage. Não envia nada ao modelo, então não gasta o plano. */
+  async limits(): Promise<PlanLimit[]> {
+    const { query } = await import('@anthropic-ai/claude-agent-sdk'); mkdirSync(this.dir, { recursive: true })
+    let end = () => {}; const idle = new Promise<void>(r => { end = r }), abortController = new AbortController()
+    const q = query({ prompt: (async function* () { await idle })(), options: { abortController, pathToClaudeCodeExecutable: this.exe(), cwd: this.dir, env: cleanEnv(), tools: [], settingSources: [], strictMcpConfig: true, persistSession: false } })
+    void (async () => { try { for await (const _ of q) { /* nada é pedido */ } } catch { /* encerrada abaixo */ } })()
+    let t: ReturnType<typeof setTimeout> | undefined
+    try {
+      const ask = q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }), late = new Promise<never>((_, no) => { t = setTimeout(() => no(new Error('sem resposta')), 20_000) })
+      return planLimits((await Promise.race([ask, late])).rate_limits)
+    } finally { clearTimeout(t); end(); abortController.abort() }
   }
   async structured<T>(o: Ask & { schema: z.ZodType<T> }): Promise<T> {
     const { query } = await import('@anthropic-ai/claude-agent-sdk')

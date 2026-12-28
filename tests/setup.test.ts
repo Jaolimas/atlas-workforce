@@ -6,6 +6,8 @@ import { ChatService, proposalFromBlueprint, type KeyStore } from '../core/chat/
 import { AccountError, ClaudeAccount, explainAccount } from '../core/claude/account'
 import { blueprintSchema, roundSchema, needsSchema, routingSchema } from '../core/interview'
 import { pickedFolder } from '../core/company/folders'
+import { planLimits } from '../core/claude/usage'
+import { resetText } from '../src/ui/format'
 import { newer, Updater } from '../core/updater'
 import type { CompanyProposal, UpdateState } from '../shared/types'
 import { editOf, files, makeService, tmp, until } from './helpers'
@@ -32,6 +34,21 @@ describe('conta do Claude', () => {
     const { svc } = makeService(); cleanup.push(() => svc.stop()); const { acc, d } = cli(), chat = new ChatService(svc, keys(), undefined, acc)
     writeFileSync(join(d, 'espera'), ''); await expect(chat.login(() => chat.cancelLogin())).rejects.toThrow('não foi concluído')
     svc.repo.setSetting('claudeAuth', 'account'); const seen: boolean[] = []; chat.onStatus = s => seen.push(s.configured); await chat.refreshAccount(); expect(seen).toEqual([false])
+  })
+  it('lê os limites do plano sem inventar números', () => {
+    const at = '2026-12-28T22:10:00+00:00'
+    expect(planLimits({ five_hour: { utilization: 72.4, resets_at: at }, seven_day: { utilization: 26, resets_at: null }, seven_day_opus: null, novo: { utilization: 5 } })).toEqual([{ id: 'session', label: 'Claude, 5 horas', used: 72, resetsAt: Date.parse(at) }, { id: 'week', label: 'Claude, semana', used: 26, resetsAt: null }])
+    expect(planLimits({ five_hour: { utilization: 140, resets_at: 'x' }, model_scoped: [{ display_name: 'Opus', utilization: 10, resets_at: at }, {}] }).map(l => [l.label, l.used, l.resetsAt])).toEqual([['Claude, 5 horas', 100, null], ['Semana, Opus', 10, Date.parse(at)]])
+    for (const x of [null, undefined, {}, 'x', { five_hour: { utilization: null } }]) expect(planLimits(x)).toEqual([])
+    const now = new Date(2026, 11, 28, 16, 16).getTime(); expect(resetText(now + 174 * 60_000, now)).toBe('Renova às 19:10, em 2 h 54 min'); expect(resetText(now + 30_000, now)).toContain('em 1 min'); expect(resetText(new Date(2027, 0, 3, 19).getTime(), now)).toMatch(/dom.*03\/01.*19:00/)
+  })
+  it('limites: só com a conta, uma leitura por minuto, e a falha mantém a última', async () => {
+    const { svc } = makeService(); cleanup.push(() => svc.stop()); const { acc } = cli(), chat = new ChatService(svc, keys(), undefined, acc); let n = 0
+    acc.limits = async () => { if (++n === 2) throw new Error('fora do ar'); return [{ id: 'week', label: 'Claude, semana', used: n, resetsAt: null }] }
+    expect(await chat.usage(true)).toBeNull(); expect(n).toBe(0); svc.repo.setSetting('claudeAuth', 'account'); const t = Date.now()
+    const [a, b] = await Promise.all([chat.usage(false, t), chat.usage(true, t)]); expect(a).toEqual(b); expect(a).toMatchObject({ at: t, limits: [{ used: 1 }] }); expect(await chat.usage(false, t + 30_000)).toEqual(a); expect(n).toBe(1)
+    expect(await chat.usage(false, t + 61_000)).toEqual(a); expect((await chat.usage(true, t + 70_000))?.limits[0].used).toBe(3)
+    await chat.disconnect(); expect(await chat.usage(true, t + 200_000)).toBeNull()
   })
   it('sem o Claude Code instalado, explica o que falta', async () => {
     const { svc } = makeService(); cleanup.push(() => svc.stop()); const chat = new ChatService(svc, keys(), undefined, new ClaudeAccount(tmp(), () => null))

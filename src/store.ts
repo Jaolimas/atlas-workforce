@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ActivityEvent } from '../shared/events'
 import type { SessionSummary } from '../shared/ipc'
-import type { Agent, AgentStatus, Approval, ClaudeStatus, Metrics, Preferences, Snapshot, UpdateState } from '../shared/types'
+import type { Agent, AgentStatus, Approval, ClaudeStatus, Metrics, PlanUsage, Preferences, Snapshot, UpdateState } from '../shared/types'
 import { DEFAULT_PREFS } from '../shared/types'
 import { api, message } from './api'
 import type { Diagnostics, ViewMode } from './engine/engine'
@@ -12,14 +12,14 @@ export interface Toast { id: number; text: string; tone: 'error' | 'info' }
 
 export interface State {
   ready: boolean; fatal: string | null
-  sessions: SessionSummary[]; prefs: Preferences; claude: ClaudeStatus | null; version: string; updater: UpdateState
+  sessions: SessionSummary[]; prefs: Preferences; claude: ClaudeStatus | null; usage: PlanUsage | null; version: string; updater: UpdateState
   loading: boolean; snap: Snapshot | null
   agents: Map<string, Agent>; status: Record<string, AgentStatus>; metrics: Metrics | null; approvals: Approval[]; feed: ActivityEvent[]
   mode: ViewMode; floorId: string | null; section: Section | null; agentId: string | null; chat: boolean; settings: boolean
   workTab: WorkTab; draftId: string | null; camera: { moved: boolean; following: string | null }; diag: Diagnostics | null; toasts: Toast[]
 }
 export const useAtlas = create<State>()(() => ({
-  ready: false, fatal: null, sessions: [], prefs: DEFAULT_PREFS, claude: null, version: '', updater: { state: 'idle' }, loading: false, snap: null, agents: new Map(), status: {}, metrics: null, approvals: [], feed: [],
+  ready: false, fatal: null, sessions: [], prefs: DEFAULT_PREFS, claude: null, usage: null, version: '', updater: { state: 'idle' }, loading: false, snap: null, agents: new Map(), status: {}, metrics: null, approvals: [], feed: [],
   mode: 'building', floorId: null, section: null, agentId: null, chat: false, settings: false, workTab: 'now', draftId: null, camera: { moved: false, following: null }, diag: null, toasts: [],
 }))
 const set = useAtlas.setState, get = useAtlas.getState
@@ -49,6 +49,9 @@ export async function boot() {
     set({ ready: true })
   } catch (e) { set({ fatal: message(e), ready: true }) }
 }
+/** Lê os limites do plano. Uma falha não interrompe ninguém: a tela mostra de quando é o número. */
+export async function readUsage(force = false) { try { set({ usage: await api.claudeUsage(force) }) } catch { /* o motivo fica no log */ } }
+export const hasUsage = (s: State) => s.claude?.source === 'account' && s.claude.configured && !!s.usage?.limits.length
 async function refreshSessions() {
   const sessions = await api.sessions(), s = get(), cur = sessions.find(x => x.id === s.snap?.session.id)
   set({ sessions, ...(cur && s.snap ? { snap: { ...s.snap, session: cur } } : {}) })

@@ -92,7 +92,7 @@ function registerApi(s: AtlasService, chat: ChatService, updater: Updater, recov
     },
     claudeSessions: async () => (await listClaudeSessions()).filter(x => x.projectPath && existsSync(x.projectPath)),
     setHooks: async (id, on) => s.setHooks(id, on), endpoint: async id => s.endpoint(id),
-    claudeStatus: async () => chat.status(), claudeAccount: async () => chat.accountInfo(), claudeLogin: async () => { const r = await chat.login(u => push('loginUrl', u)); win?.focus(); return r }, claudeLoginCancel: async () => chat.cancelLogin(), claudeConnect: async k => chat.connect(k), claudeDisconnect: async () => chat.disconnect(), claudeModel: async m => { chat.setModel(m as never); return chat.status() },
+    claudeStatus: async () => chat.status(), claudeUsage: async force => chat.usage(force), claudeAccount: async () => chat.accountInfo(), claudeLogin: async () => { const r = await chat.login(u => push('loginUrl', u)); win?.focus(); return r }, claudeLoginCancel: async () => chat.cancelLogin(), claudeConnect: async k => chat.connect(k), claudeDisconnect: async () => chat.disconnect(), claudeModel: async m => { chat.setModel(m as never); return chat.status() },
     chatHistory: async (id, c) => chat.history(id, c), chatCancel: async (id, c) => chat.cancel(id, c), chatClear: async (id, c) => chat.clear(id, c),
     chatSend: async (id, c, text, tokens) => {
       const attached = tokens.map(t => files.get(t)).filter(f => !!f)

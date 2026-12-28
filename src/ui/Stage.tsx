@@ -2,7 +2,7 @@ import { ChevronDown, ChevronUp, Crosshair, Minus, Plus, RotateCcw, RotateCw, Sc
 import { useEffect, useRef, useState } from 'react'
 import { STATE_LABEL } from '../../shared/types'
 import { Engine, type Hover } from '../engine/engine'
-import { goFloor, openAgent, stepFloor, useAtlas } from '../store'
+import { hasUsage, goFloor, openAgent, stepFloor, useAtlas } from '../store'
 import { StateDot } from './kit'
 
 let engine: Engine | null = null
@@ -28,7 +28,7 @@ export function Stage() {
       if (!p || s.approvals !== p.approvals) e.setApprovals(s.approvals.filter(a => a.status === 'pending' && a.agentId).map(a => a.agentId!))
       if (s.agentId !== p?.agentId) e.select(s.agentId)
       const narrow = innerWidth < 1240, drawer = !!s.agentId || s.chat
-      e.setInsets({ left: 236 + (s.section && !(narrow && drawer) ? 388 : 0), right: drawer ? 408 : 24, top: s.mode === 'global' ? 136 : 98, bottom: 56 })
+      e.setInsets({ left: 236 + (s.section && !(narrow && drawer) ? 388 : 0), right: drawer ? 408 : 24, top: (s.mode === 'global' ? 136 : 98) + (hasUsage(s) ? 72 : 0), bottom: 56 })
     }
     sync(useAtlas.getState()); const off = useAtlas.subscribe(sync), size = () => sync(useAtlas.getState(), useAtlas.getState()); addEventListener('resize', size)
     return () => { off(); removeEventListener('resize', size); e.dispose(); engine = null }

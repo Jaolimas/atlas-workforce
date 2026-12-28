@@ -14,6 +14,7 @@ import { Panel, SECTION_TITLE } from './Panels'
 import { Settings } from './Settings'
 import { getEngine, Stage } from './Stage'
 import { UpdateButton } from './Update'
+import { Usage } from './Usage'
 
 const NAV: [Section, ReactNode][] = [['overview', <LayoutDashboard />], ['company', <Building2 />], ['departments', <Network />], ['agents', <Users />], ['approvals', <ClipboardCheck />], ['work', <PenLine />], ['files', <Files />], ['connections', <Plug />], ['routines', <Clock />], ['activity', <Activity />], ['history', <History />]]
 const MODES: [ViewMode, string, ReactNode][] = [['building', 'Prédio completo', <Building />], ['floor', 'Andar selecionado', <Layers />], ['global', 'Visão global', <LayoutGrid />]]
@@ -48,7 +49,7 @@ function Side() {
 function Waiting({ id }: { id: string }) { const n = useCards(id).length; return n ? <em aria-label={`${n} esperando você`}>{n}</em> : null }
 function ModeBar() {
   const mode = useAtlas(s => s.mode), section = useAtlas(s => s.section), drawer = useAtlas(s => !!s.agentId || s.chat), m = useAtlas(s => s.metrics)
-  return <div className="modebar" style={{ left: 236 + (section ? 388 : 0), right: drawer ? 408 : 24 }}><div className="glass seg-bar" role="group" aria-label="Modo de visualização">{MODES.map(([id, t, icon], i) => <button key={id} aria-pressed={mode === id} className={mode === id ? 'on' : ''} onClick={() => useAtlas.setState({ mode: id })} title={`${t} (${i + 1})`}>{icon}<span>{t}</span></button>)}</div>
+  return <div className="modebar" style={{ left: 236 + (section ? 388 : 0), right: drawer ? 408 : 24 }}><Usage /><div className="glass seg-bar" role="group" aria-label="Modo de visualização">{MODES.map(([id, t, icon], i) => <button key={id} aria-pressed={mode === id} className={mode === id ? 'on' : ''} onClick={() => useAtlas.setState({ mode: id })} title={`${t} (${i + 1})`}>{icon}<span>{t}</span></button>)}</div>
     {mode === 'global' && m && <div className="glass metrics">{(['working', 'waiting', 'idle', 'error', 'disconnected'] as const).map(s => <span key={s} className={s}><b>{m[s]}</b>{STATE_LABEL[s].toLowerCase()}</span>)}<span><b>{m.tasksRunning}</b>em execução</span><span><b>{m.tasksCompleted}</b>concluídas</span><span className="asking"><b>{m.approvalsPending}</b>aprovações</span></div>}</div>
 }
 function StatusBar() {
