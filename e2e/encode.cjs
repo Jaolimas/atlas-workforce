@@ -1,0 +1,10 @@
+/** Junta quadros JPEG em um vídeo com o próprio Chromium: encode.cjs <pasta com lista.json> <saída sem extensão> */
+const { app, BrowserWindow } = require('electron'), { readFileSync, writeFileSync } = require('node:fs'), { join } = require('node:path')
+const [dir, out] = process.argv.slice(-2); app.setPath('userData', join(dir, 'perfil')); app.commandLine.appendSwitch('disable-renderer-backgrounding')
+app.whenReady().then(async () => {
+  const w = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } }); await w.loadURL('data:text/html,<canvas></canvas>')
+  const list = JSON.parse(readFileSync(join(dir, 'lista.json'), 'utf8')).map(x => ({ t: x.t, d: readFileSync(join(dir, x.f)).toString('base64') })), run = c => w.webContents.executeJavaScript(c)
+  await run('window.q=[];0'); for (let i = 0; i < list.length; i += 40) await run(`q.push(...${JSON.stringify(list.slice(i, i + 40))});0`)
+  const r = await run(`(async()=>{const type=['video/mp4;codecs=avc1.640028','video/webm;codecs=vp9'].find(t=>MediaRecorder.isTypeSupported(t));const im=[];for(const x of q)im.push({t:x.t,b:await(await fetch('data:image/jpeg;base64,'+x.d)).blob()});const c=document.querySelector('canvas'),g=c.getContext('2d'),first=await createImageBitmap(im[0].b);c.width=1280;c.height=800;const s=c.captureStream(30),m=new MediaRecorder(s,{mimeType:type,videoBitsPerSecond:5e6}),out=[];m.ondataavailable=e=>out.push(e.data);g.drawImage(first,0,0,1280,800);m.start(1000);const t0=performance.now();for(const x of im){const b=await createImageBitmap(x.b);const d=x.t-(performance.now()-t0);if(d>0)await new Promise(r=>setTimeout(r,d));g.drawImage(b,0,0,1280,800);b.close()}await new Promise(r=>{m.onstop=r;m.stop()});const u=new Uint8Array(await new Blob(out).arrayBuffer());let z='';for(let i=0;i<u.length;i+=32768)z+=String.fromCharCode(...u.subarray(i,i+32768));return{type,d:btoa(z)}})()`)
+  const file = out + (r.type.includes('mp4') ? '.mp4' : '.webm'); writeFileSync(file, Buffer.from(r.d, 'base64')); console.log(file, r.type); app.quit()
+}).catch(e => { console.error(e); app.exit(1) })

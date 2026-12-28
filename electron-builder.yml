@@ -1,0 +1,37 @@
+appId: dev.atlas.workforce
+productName: ATLAS
+copyright: Licença MIT
+directories: { output: release, buildResources: build }
+files:
+  - dist/**/*
+  - package.json
+  # As interfaces oficiais do Agent SDK usadas aqui só leem sessões; o executável do agente (centenas de MB) fica de fora.
+  - '!node_modules/@anthropic-ai/claude-agent-sdk-*/**'
+  # Já compilados dentro de dist/renderer.
+  - '!node_modules/{three,react,react-dom,lucide-react,zustand,@fontsource-variable,scheduler}/**'
+  - '!**/*.{map,md,ts,mts,cts}'
+electronLanguages: [pt-BR, en-US]
+asar: true
+npmRebuild: false
+win:
+  target: [{ target: nsis, arch: [x64] }]
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ATLAS
+  installerLanguages: [pt_BR, en_US]
+  deleteAppDataOnUninstall: false
+  artifactName: ATLAS-Setup-${version}.${ext}
+# Sem servidor de atualização por enquanto. Veja docs/DESENVOLVIMENTO.md para ligar.
+publish: null
+# Fecha portas de entrada do executável: não roda como Node, não aceita --inspect e só carrega o pacote íntegro.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true

@@ -1,0 +1,98 @@
+/** Modelos de domínio do ATLAS. Dados persistentes; o estado de renderização vive só em src/engine. */
+
+export const LIMITS = { sessions: 3, departments: 10, agentsPerDepartment: 10 } as const
+
+export type OfficeStyle = 'startup' | 'minimalista' | 'empresarial' | 'rural'
+export const OFFICE_STYLES: OfficeStyle[] = ['startup', 'minimalista', 'empresarial', 'rural']
+export const STYLE_LABEL: Record<OfficeStyle, string> = {
+  startup: 'Startup', minimalista: 'Minimalista', empresarial: 'Empresarial', rural: 'Rural',
+}
+export type OfficeModelId = `${OfficeStyle}-0${1 | 2 | 3}`
+
+/** Regra 6.2: modelo = ((andar - 1) % 3) + 1 */
+export const officeModelFor = (style: OfficeStyle, floor: number): OfficeModelId =>
+  `${style}-0${(((floor - 1) % 3) + 1) as 1 | 2 | 3}`
+
+/** Estado operacional REAL, derivado apenas de eventos. Nunca de animações. */
+export type OperationalState = 'working' | 'waiting' | 'idle' | 'error' | 'disconnected'
+export const STATE_LABEL: Record<OperationalState, string> = {
+  working: 'Trabalhando', waiting: 'Aguardando', idle: 'Livre', error: 'Com erro', disconnected: 'Desconectado',
+}
+
+export type RuntimeKind = 'claude' | 'generic' | 'demo'
+export type AgentKind = 'main' | 'subagent' | 'external'
+/** Como sabemos que alguém é gerente: declarado no projeto ou só proposto pela análise. */
+export type ManagerBasis = 'declared' | 'proposed'
+
+export interface AgentSkill { id: string; name: string; description: string; origin: string; tools: string[]; status: 'available' | 'missing' }
+
+export interface AgentDraft {
+  key: string
+  name: string
+  kind: AgentKind
+  role: string
+  description: string
+  responsibilities: string[]
+  tools: string[]
+  skills: AgentSkill[]
+  model: string | null
+  sourcePath: string | null
+  memoryPath: string | null
+  memoryScope: string | null
+  instructions?: string
+}
+export interface DepartmentDraft { name: string; basis: string; agentKeys: string[]; managerKey: string | null; managerBasis: ManagerBasis | null }
+export interface CompanyProposal {
+  name: string
+  description: string
+  runtime: RuntimeKind
+  projectPath: string | null
+  agents: AgentDraft[]
+  departments: DepartmentDraft[]
+  /** Transparência: o que foi lido de verdade para montar esta proposta. */
+  analyzed: { label: string; detail: string }[]
+  warnings: string[]
+}
+
+export type SessionStatus = 'draft' | 'active'
+export interface Session { id: string; status: SessionStatus; runtime: RuntimeKind; projectPath: string | null; createdAt: number; link: LinkStatus }
+export interface LinkStatus { state: 'connected' | 'disconnected' | 'error'; detail: string; hooks: boolean; lastEventAt: number | null }
+
+export interface Company { id: string; sessionId: string; name: string; description: string; style: OfficeStyle; createdAt: number }
+export interface Department { id: string; sessionId: string; name: string; floor: number; officeModel: OfficeModelId; basis: string; managerId: string | null; managerBasis: ManagerBasis | null }
+export interface Agent {
+  id: string; sessionId: string; departmentId: string; key: string; name: string; kind: AgentKind; role: string; description: string
+  responsibilities: string[]; tools: string[]; skills: AgentSkill[]; model: string | null; sourcePath: string | null
+  memoryPath: string | null; memoryScope: string | null; isManager: boolean; seat: number; appearanceSeed: number
+}
+export interface AgentStatus { agentId: string; state: OperationalState; task: string | null; tool: string | null; since: number; lastEventAt: number | null }
+
+export type TaskStatus = 'running' | 'completed' | 'failed' | 'interrupted'
+export interface Task { id: string; sessionId: string; agentId: string; title: string; status: TaskStatus; startedAt: number; endedAt: number | null; result: string | null }
+export type ApprovalStatus = 'pending' | 'resolved' | 'expired'
+export interface Approval { id: string; sessionId: string; agentId: string | null; title: string; description: string; context: string; status: ApprovalStatus; createdAt: number; resolvedAt: number | null }
+
+export interface AgentMemory { available: boolean; path: string | null; content: string; updatedAt: number | null; reason: string | null }
+
+export interface Metrics { agents: number; working: number; waiting: number; idle: number; error: number; disconnected: number; tasksRunning: number; tasksCompleted: number; tasksFailed: number; approvalsPending: number }
+
+export interface Snapshot { session: Session; company: Company; departments: Department[]; agents: Agent[]; status: AgentStatus[]; metrics: Metrics }
+
+export interface ChatMessage { id: string; sessionId: string; channel: ChatChannel; role: 'user' | 'assistant'; text: string; createdAt: number; error?: string | null }
+export type ChatChannel = 'consult' | 'design'
+export interface ChatDelta { sessionId: string; channel: ChatChannel; messageId: string; kind: 'start' | 'text' | 'tool' | 'done' | 'error' | 'proposal'; text?: string; proposal?: CompanyProposal }
+
+export interface ClaudeStatus { configured: boolean; source: 'stored' | 'environment' | null; hint: string | null; model: string }
+export interface ClaudeSessionInfo { id: string; title: string; projectPath: string | null; lastModified: number }
+
+export type Quality = 'auto' | 'baixa' | 'media' | 'alta'
+export interface Preferences { quality: Quality; uiScale: number; activeSessionId: string | null; reduceMotion: boolean }
+export const DEFAULT_PREFS: Preferences = { quality: 'auto', uiScale: 1, activeSessionId: null, reduceMotion: false }
+
+/** Entidades visuais (seção 34). */
+export interface CharacterAppearance {
+  seed: number; skin: number; hairStyle: number; hairColor: number; hat: number; hatColor: number; facial: number; glasses: number
+  top: number; topColor: number; topAccent: number; bottom: number; bottomColor: number; shoes: number; accessory: number; accessoryColor: number
+}
+export interface Character { agentId: string; appearance: CharacterAppearance }
+export type VisualState = 'IDLE' | 'WALKING' | 'WORKING' | 'WAITING' | 'RESTING' | 'COFFEE_BREAK' | 'WATCHING_TV' | 'PLAYING_POOL' | 'TALKING' | 'ERROR' | 'DISCONNECTED'
