@@ -1,5 +1,9 @@
 # Mudanças
 
+## 1.0.0, 28/12/2026
+- Primeira versão pública.
+- Explicação completa do programa em [Como o ATLAS funciona](https://github.com/Jaolimas/atlas-workforce/blob/main/docs/COMO-FUNCIONA.md).
+
 ## 0.5.0, 28/12/2026
 - Cada sessão tem o próprio `memory.md`: decisões, preferências e pendências que o Claude anota, mais as últimas 100 mensagens da conversa. Uma sessão não vê a memória da outra, mesmo quando as duas usam a mesma pasta.
 - Botão de memória no Chat Claude e em Sessões. Para mudar, peça na conversa ou edite o arquivo.

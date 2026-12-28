@@ -29,6 +29,6 @@
 
 **Segurança.** Interface isolada, sem Node nem rede; pedidos validados com Zod no processo principal; não há canal para editar agentes; `decide` só responde a pedidos em espera. Chaves e tokens cifrados com DPAPI. O executável recusa `--inspect` e só carrega o pacote íntegro.
 
-**Decisões.** `expo-glass-effect` só existe para React Native no iOS, então o vidro é CSS. O login com a conta passa pelo Claude Code oficial e exige aprovação da Anthropic antes de o ATLAS ser distribuído (veja `SECURITY.md`). Movimentos de lazer são animação e nunca viram evento.
+**Decisões.** `expo-glass-effect` só existe para React Native no iOS, então o vidro é CSS. O login com a conta passa pelo Claude Code oficial e não tem aprovação da Anthropic para aplicativos de terceiros (veja `SECURITY.md`). Movimentos de lazer são animação e nunca viram evento.
 
 **Atualizações.** `core/updater.ts` lê as versões do GitHub, confere o SHA-256 e abre o instalador depois do clique. Com o repositório privado, usa o GitHub CLI de quem tem acesso, sem ver o token.

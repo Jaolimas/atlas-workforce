@@ -137,7 +137,7 @@ Com a conta do Claude, a barra acima do prédio mostra quanto foi usado, quanto 
 | Mandar a empresa trabalhar | Sim | Não, na versão atual |
 | Cobrança | Conta no limite do seu plano | Por uso, na API |
 
-Há uma condição da Anthropic para distribuir o login com a conta em aplicativos de terceiros. Veja [segurança](../SECURITY.md#login-com-a-conta-do-claude).
+A Anthropic não permite o login da conta em aplicativos de terceiros sem aprovação, que o ATLAS não tem, e pode restringir esse uso. Veja [segurança](../SECURITY.md#login-com-a-conta-do-claude).
 
 ## Onde ficam os seus dados
 

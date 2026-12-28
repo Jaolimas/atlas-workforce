@@ -42,7 +42,7 @@ O ATLAS é um cliente MCP. Em **Conexões**, cada serviço mostra o passo a pass
 Google e Figma não aceitam o registro automático de aplicativos, por isso passam pela conta do Claude. Uma conexão só vale para as empresas em que você a ligar. O catálogo fica em `core/mcp/catalog.ts`.
 
 ## Chat
-Pela conta do Claude, usando o Claude Code oficial instalado, comanda a empresa. Pela API, com chave ou credenciais já configuradas no computador, só consulta. Veja em [segurança](../SECURITY.md#login-com-a-conta-do-claude) a condição para distribuir o login com a conta.
+Pela conta do Claude, usando o Claude Code oficial instalado, comanda a empresa. Pela API, com chave ou credenciais já configuradas no computador, só consulta. Veja em [segurança](../SECURITY.md#login-com-a-conta-do-claude) a condição da Anthropic para o login com a conta.
 
 ## Outras ferramentas
 Qualquer programa local pode enviar eventos. Veja [EVENTOS.md](EVENTOS.md). Para uma origem nova dentro do ATLAS, implemente `AgentRuntime` (`core/runtimes/types.ts`), que tem só `start` e `stop`: um adaptador observa e, se o runtime pedir aprovação, entrega o pedido por `ctx.hold`.

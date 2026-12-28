@@ -9,7 +9,7 @@
 As imagens e o [vídeo](docs/imagens/demonstracao.mp4) usam a demonstração embutida, com atividade simulada.
 
 ## Instalar
-Baixe `ATLAS-Setup-0.5.0.exe` na página de versões (Releases) do repositório e execute. O instalador não tem assinatura digital, então o Windows pode mostrar um aviso do SmartScreen.
+Baixe `ATLAS-Setup-1.0.0.exe` na [página de versões](https://github.com/Jaolimas/atlas-workforce/releases/latest) e execute. Requer Windows 10 ou 11 de 64 bits. Para comandar a empresa, instale também o [Claude Code](https://code.claude.com/docs/en/setup). O instalador não tem assinatura digital, então o Windows pode mostrar um aviso do SmartScreen.
 
 ## Usar
 1. **Entrar com a sua conta do Claude**, pelo login oficial do Claude Code. Uma chave da API também serve.
@@ -28,7 +28,7 @@ O modo **Tudo automático** é o padrão: a empresa trabalha sozinha e para só 
 
 Com a conta, o uso conta no limite do seu plano, e o ATLAS mostra acima do prédio quanto resta e quando renova. Com a chave, é cobrado pela API. O botão no canto inferior esquerdo busca versões novas.
 
-> **Antes de distribuir a outras pessoas:** a Anthropic não permite que aplicativos de terceiros ofereçam o login do claude.ai sem aprovação prévia. Peça essa aprovação ou deixe só a chave da API. Veja [segurança](SECURITY.md#login-com-a-conta-do-claude).
+> **Sobre o login com a conta do Claude:** ele passa pelo Claude Code instalado no seu computador, mas a Anthropic não permite que aplicativos de terceiros ofereçam o login do claude.ai sem aprovação prévia, e o ATLAS não tem essa aprovação. A Anthropic pode restringir esse uso sem aviso. O caminho que ela indica é a chave da API, com a qual o ATLAS, nesta versão, só cria empresas e responde a perguntas. Veja [segurança](SECURITY.md#login-com-a-conta-do-claude).
 
 ## Desenvolver
 `npm install`, `npm start`, `npm test`, `npm run e2e`, `npm run perf`, `npm run dist`. 

@@ -34,7 +34,7 @@
 ## Login com a conta do Claude
 O ATLAS abre o login do Claude Code oficial já instalado (`claude auth login`). A senha é digitada na página da Anthropic e a credencial fica no Claude Code. O ATLAS só pergunta se há login e qual é o plano; não lê, recebe nem grava a credencial, e descarta o e-mail. As chamadas passam pelo mesmo programa, sem alteração. Na entrevista, as ferramentas de arquivo e terminal ficam desligadas; no trabalho da empresa, seguem as regras de aprovação acima. Os limites do plano vêm do próprio Claude Code, pelo SDK oficial, só como porcentagem e horário de renovação.
 
-**Limite de uso.** Os [termos da Anthropic](https://code.claude.com/docs/en/legal-and-compliance) não permitem que terceiros ofereçam o login do claude.ai em seus aplicativos sem aprovação prévia. O uso pessoal com o seu próprio Claude Code é uma coisa; distribuir o ATLAS com essa opção é outra. Antes de abrir o projeto ao público, obtenha a aprovação ou mantenha só a chave da API.
+**Limite de uso.** Os [termos da Anthropic](https://code.claude.com/docs/en/legal-and-compliance) não permitem que terceiros ofereçam o login do claude.ai em seus aplicativos sem aprovação prévia. **O ATLAS não tem essa aprovação.** A Anthropic pode restringir esse uso sem aviso; se preferir o caminho indicado por ela, use uma chave da API.
 
 ## Limites
 **Tudo automático confia nos agentes.** Eles rodam comandos com o seu usuário do Windows, enviam mensagens e usam créditos dos serviços conectados sem perguntar. O ATLAS ainda pergunta quando reconhece dinheiro, exclusão em massa ou fora da pasta, segredos, mudanças no sistema e nas permissões do agente. Esse reconhecimento lê o texto do comando: não analisa o que um programa ou script faz por dentro e não é uma barreira contra um texto malicioso. Para trabalhar com sites ou documentos em que você não confia, use Autônomo ou Pedir aprovação.
@@ -44,4 +44,4 @@ No modo Autônomo, um agente pode ler sites e consultar conexões sem perguntar.
 Outro programa rodando com o seu usuário do Windows pode ler o que você lê, inclusive o token local. O instalador ainda não é assinado, então a conferência da atualização depende da conta do GitHub que publica as versões.
 
 ## Relatar uma falha
-Avise em particular quem mantém o projeto, sem abrir um relato público. Diga a versão, os passos e o impacto, e não inclua chaves nem dados de projetos.
+Use [Relatar uma vulnerabilidade](https://github.com/Jaolimas/atlas-workforce/security/advisories/new), que chega em particular a quem mantém o projeto. Não abra um relato público. Diga a versão, os passos e o impacto, e não inclua chaves nem dados de projetos.
