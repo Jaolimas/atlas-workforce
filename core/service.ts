@@ -5,7 +5,7 @@ import { assignSeeds } from '../shared/appearance'
 import type { ActivityEvent, EventQuery, LiveUpdate } from '../shared/events'
 import type { Autonomy, Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, Snapshot, WorkItem } from '../shared/types'
 import { LIMITS, officeModelFor } from '../shared/types'
-import { receiveInto, skillsIn, type PickedFile } from './company/folders'
+import { receiveInto, skillNames, type PickedFile } from './company/folders'
 import { WorkLog } from './company/work'
 import { UserError } from './errors'
 import { log, redact } from './logger'
@@ -132,12 +132,8 @@ export class AtlasService {
       if (!folder) throw new UserError('Escolha a pasta onde o projeto da empresa será criado.')
       const sent = this.repo.setting<PickedFile[]>(`documentos:${id}`) ?? []
       try {
-        provisionProject(folder, { ...base, agents: base.agents.map(a => ({ ...a, model: edit.models?.[a.key] ?? a.model })), name: edit.name, description: edit.description, departments: edit.departments.map(d => ({ ...d, basis: '', managerBasis: null })) }, new Set(skillsIn(sent).map(s => s.name)))
+        provisionProject(folder, { ...base, agents: base.agents.map(a => ({ ...a, model: edit.models?.[a.key] ?? a.model })), name: edit.name, description: edit.description, departments: edit.departments.map(d => ({ ...d, basis: '', managerBasis: null })) }, new Set(skillNames(sent)))
       } catch (e) { throw new UserError(e instanceof Error ? e.message : 'Falha ao criar o projeto.') }
-      if (sent.length) try {
-        const r = receiveInto(folder, sent)
-        if (r.links.length) { mkdirSync(join(folder, 'documentos'), { recursive: true }); writeFileSync(join(folder, 'documentos', 'links.md'), `# Links enviados\n\n${r.links.map(l => `- ${l}`).join('\n')}\n`, { flag: 'wx' }) }
-      } catch (e) { log('warn', 'Envios da entrevista não copiados', e) }
       // Relê do disco: a empresa cadastrada é exatamente o que existe no projeto.
       const found = discoverProject(folder)
       projectPath = found.projectPath
@@ -174,15 +170,29 @@ export class AtlasService {
     this.repo.setSetting(`interview:${id}`, null)
     this.open({ ...draft, status: 'active', runtime: base.runtime, projectPath })
     if (base.needs?.status === 'done') this.repo.setSetting(`necessidades:${id}`, base.needs)
-    this.repo.setSetting(`documentos:${id}`, null)
+    if (!folder) this.repo.setSetting(`documentos:${id}`, null) // numa empresa nova, `deliver` copia e limpa
     this.setPrefs({ activeSessionId: id })
     this.onSessions()
     return this.snapshot(id)
   }
 
   /** A sessão principal do Claude Code enxerga todas as skills do projeto, inclusive as que chegaram depois. */
-  private withSkills(project: string, agents: Agent[]): Agent[] { const all = [...readSkills(project).values()].filter(s => s.origin.startsWith('projeto')); return agents.map(a => (a.key === MAIN_KEY ? { ...a, skills: all } : a)) }
+  private withSkills(project: string, agents: Agent[]): Agent[] { const all = [...readSkills(project).values()].filter(s => s.origin.startsWith('projeto')); const by = new Map(all.map(s => [s.name, s])); return agents.map(a => ({ ...a, skills: a.key === MAIN_KEY ? all : a.skills.map(s => (s.status === 'missing' ? by.get(s.name) ?? s : s)) })) }
   reloadSkills(id: string) { const l = this.need(id); if (!l.row.projectPath) return; l.agents = this.withSkills(l.row.projectPath, l.agents); l.byKey = new Map(l.agents.map(a => [a.key, a])); this.onSessions() }
+
+  /** Copia para uma empresa recém-criada o que a pessoa enviou na entrevista. Pode demorar numa pasta grande. */
+  async deliver(id: string): Promise<void> {
+    const key = `documentos:${id}`, sent = this.repo.setting<PickedFile[]>(key), root = this.live.get(id)?.row.projectPath; if (!sent) return
+    if (sent.length && root && existsSync(root)) try {
+      const r = await receiveInto(root, sent)
+      if (r.links.length) { mkdirSync(join(root, 'documentos'), { recursive: true }); writeFileSync(join(root, 'documentos', 'links.md'), `# Links enviados\n\n${r.links.map(l => `- ${l}`).join('\n')}\n`, { flag: 'wx' }) }
+    } catch (e) {
+      log('warn', 'Envios da entrevista não copiados', e)
+      if (this.live.has(id)) this.repo.addMessage({ id: randomUUID(), sessionId: id, channel: 'consult', role: 'assistant', text: '', error: `O ATLAS não conseguiu copiar tudo o que você enviou na entrevista. ${e instanceof UserError ? e.message : ''} Envie de novo pelo clipe.`, createdAt: Date.now() })
+    }
+    if (!this.live.has(id)) return
+    this.repo.setSetting(key, null); this.reloadSkills(id)
+  }
 
   // Tempo real ---------------------------------------------------------------------------------
   private makeRuntime(kind: RuntimeKind): AgentRuntime {

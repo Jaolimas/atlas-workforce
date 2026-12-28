@@ -46,7 +46,7 @@ export function Connections() {
     <p>Conecte os serviços que os agentes podem usar. Você entra na sua conta pelo navegador e as autorizações ficam cifradas neste computador.</p>
     {busy ? <p className="waiting"><span className="spin" />Um agente está vendo o que esta empresa precisa</p> : <button className="btn gap" onClick={() => void load(true)}><RefreshCw />{needs ? 'Analisar de novo' : 'Ver o que esta empresa precisa'}</button>}
     {error && <p className="err" role="alert">{error}</p>}
-    {needs && !busy && <><h3>Indicadas para esta empresa</h3>{wanted.length ? wanted.map(n => { const c = list.find(x => x.id === n.id); return c && <Connector key={c.id} c={c} sessionId={id} need={n} /> }) : <p className="quiet">Nenhuma conexão é necessária para o trabalho atual.</p>}{needs.documents.map(d => <p key={d.title} className="notice"><b>{d.title}</b><span>{d.reason} Envie pela aba do Claude: o clipe manda arquivos e o ícone ao lado manda uma pasta inteira.</span></p>)}</>}
+    {needs && !busy && <><h3>Indicadas para esta empresa</h3>{wanted.length ? wanted.map(n => { const c = list.find(x => x.id === n.id); return c && <Connector key={c.id} c={c} sessionId={id} need={n} /> }) : <p className="quiet">Nenhuma conexão é necessária para o trabalho atual.</p>}{needs.documents.map(d => <p key={d.title} className="notice"><b>{d.title}</b><span>{d.reason} Envie pela aba do Claude: o clipe aceita arquivos e pastas inteiras.</span></p>)}</>}
     {groups.map(g => { const rest = list.filter(c => c.group === g && !wanted.some(n => n.id === c.id)); return rest.length > 0 && <section key={g}><h3>{g}</h3>{rest.map(c => <Connector key={c.id} c={c} sessionId={id} />)}</section> })}
   </div>
 }
@@ -58,7 +58,7 @@ export function FilePick({ send, done, folder = false, clearable = true }: { sen
   const run = async (f: () => Promise<void>) => { setBusy(true); await attempt(f); setBusy(false) }
   const pick = (from: () => Promise<PickedDocument[]>) => void run(async () => { const f = await from(); if (f.length) setNames((await send(f.map(x => x.token))) ?? f.map(x => (x.detail ? `${x.name} (${x.detail})` : x.name))) })
   const one = <button key="a" type="button" className="btn" disabled={busy} onClick={() => pick(api.pickDocuments)}><FileUp />Escolher arquivos</button>, all = <button key="p" type="button" className="btn" disabled={busy} onClick={() => pick(api.pickFolder)}><FolderUp />Escolher pasta</button>
-  return <div className="filepick">{folder ? [all, one] : [one, all]}{names.length > 0 && clearable && <button type="button" className="link" disabled={busy} onClick={() => void run(async () => { await send([]); setNames([]) })}>Limpar</button>}
+  return <div className="filepick">{folder ? [all, one] : [one, all]}{busy && <span className="spin" role="status" aria-label="Lendo" />}{names.length > 0 && clearable && <button type="button" className="link" disabled={busy} onClick={() => void run(async () => { await send([]); setNames([]) })}>Limpar</button>}
     {names.length > 0 && <Sent names={names} />}</div>
 }
 /** Campo próprio para links. Aceita vários, separados por espaço ou por linha. */

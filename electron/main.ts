@@ -7,7 +7,7 @@ import { ChatService, type Attachment, type KeyStore } from '../core/chat/chat'
 import { ClaudeAccount, findClaude } from '../core/claude/account'
 import { Conductor } from '../core/company/conductor'
 import { canOpen, DOC_TYPES, listDocuments, locate, MAX_DOC, viewDocument } from '../core/company/documents'
-import { readFolder, summary } from '../core/company/folders'
+import { pickedFolder } from '../core/company/folders'
 import { backupDatabase, openDatabase } from '../core/db'
 import { initLogger, log } from '../core/logger'
 import { ConnectionHub } from '../core/mcp/hub'
@@ -86,7 +86,8 @@ function registerApi(s: AtlasService, chat: ChatService, updater: Updater, recov
         folder = r.filePaths[0]
         await chat.routed(id)
       }
-      return s.commit(id, input, folder)
+      s.commit(id, input, folder); await s.deliver(id)
+      return s.snapshot(id)
     },
     claudeSessions: async () => (await listClaudeSessions()).filter(x => x.projectPath && existsSync(x.projectPath)),
     setHooks: async (id, on) => s.setHooks(id, on), endpoint: async id => s.endpoint(id),
@@ -101,7 +102,8 @@ function registerApi(s: AtlasService, chat: ChatService, updater: Updater, recov
     pickTextFiles: () => pick('Anexar arquivos de texto', ['txt', 'md', 'json', 'csv', 'yaml', 'yml', 'html', 'docx'], 1_000_000),
     pickFolder: async () => {
       const r = await dialog.showOpenDialog(win!, { title: 'Enviar uma pasta inteira', buttonLabel: 'Enviar pasta', properties: ['openDirectory', 'multiSelections'] })
-      return r.canceled ? [] : r.filePaths.slice(0, 10).map(p => { const detail = summary(readFolder(p)), token = randomUUID(), name = basename(p) || p; files.set(token, { name, path: p, kind: 'folder' }); return { token, name, size: 0, detail } })
+      const out = []; if (!r.canceled) for (const p of r.filePaths) { const f = await pickedFolder(p), token = randomUUID(); files.set(token, f); out.push({ token, name: f.name, size: 0, detail: f.about.detail }) }
+      return out
     },
     pickDocuments: () => pick('Enviar documentos', DOC_TYPES, MAX_DOC),
     company: async id => chat.company(id), autonomy: async (id, a) => { s.setAutonomy(id, a); return chat.company(id) }, forgetRules: async id => { s.forgetRules(id); return chat.company(id) },
@@ -184,6 +186,7 @@ else {
     chat.onStatus = v => push('claude', v)
     updater.onChange = v => push('updater', v)
     registerApi(svc, chat, updater, recovered, conductor, hub, browser)
+    for (const x of svc.sessions()) void svc.deliver(x.id).catch(e => log('warn', 'Envio pendente não concluído', e)) // cópia interrompida ao fechar
     await svc.start()
     createWindow(svc.prefs().uiScale)
     setTimeout(() => { try { backupDatabase(db, dir) } catch (e) { log('warn', 'Backup falhou', e) } }, 20_000)

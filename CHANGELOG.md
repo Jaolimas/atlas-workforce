@@ -1,5 +1,11 @@
 # Mudanças
 
+## 0.3.2, 28/12/2026
+- Pastas enviadas não têm mais limite de itens nem de tamanho. Só é preciso ter espaço no disco.
+- O clipe da aba do Claude oferece Pasta inteira e Arquivos.
+- A leitura e a cópia acontecem sem travar a janela. Se o ATLAS fechar no meio da criação de uma empresa, a cópia recomeça ao abrir.
+- Skills guardadas em `.claude/skills` dentro da pasta escolhida também são encontradas.
+
 ## 0.3.1, 28/12/2026
 - Envie uma pasta inteira na entrevista, no que falta para a empresa, nos pedidos dos agentes e na aba do Claude.
 - Se a pasta tem skills, todas são instaladas na empresa e os agentes passam a usá-las. As que já existem não são trocadas.
@@ -8,7 +14,6 @@
 
 ### Limitações conhecidas
 - Skills em arquivo `.zip` ou `.skill` não são abertas: envie a pasta descompactada.
-- Uma pasta tem limite de 3.000 itens e 300 MB, com até 20 MB por arquivo solto.
 
 ## 0.3.0, 28/12/2026
 - A aba do Claude comanda a empresa: aciona os agentes, grava documentos e mostra os pedidos de aprovação na própria conversa.

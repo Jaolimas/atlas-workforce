@@ -44,12 +44,12 @@ export class Conductor {
       signal.addEventListener('abort', stop, { once: true }); map.set(id, { card: { ...card, id } as Card, done: end }); this.onCards(sessionId, this.cards(sessionId))
     })
   }
-  answer(sessionId: string, cardId: string, reply: CardReply | null, files: PickedFile[]) {
+  async answer(sessionId: string, cardId: string, reply: CardReply | null, files: PickedFile[]) {
     const w = this.waiting.get(sessionId)?.get(cardId); if (!w) throw new UserError('Este pedido já foi encerrado.')
-    if (w.card.kind === 'document' && reply) { const all: PickedFile[] = [...files, ...(reply.links ?? []).map(l => ({ name: l, path: l, kind: 'link' as const }))]; if (!all.length) throw new UserError('Envie um arquivo, uma pasta ou um link.'); w.done({ note: told(this.receive(sessionId, all)) }) } else w.done(reply)
+    if (w.card.kind === 'document' && reply) { const all: PickedFile[] = [...files, ...(reply.links ?? []).map(l => ({ name: l, path: l, kind: 'link' as const }))]; if (!all.length) throw new UserError('Envie um arquivo, uma pasta ou um link.'); w.done({ note: told(await this.receive(sessionId, all)) }) } else w.done(reply)
   }
   /** Copia o que a pessoa escolheu para a pasta da empresa. */
-  receive(sessionId: string, files: PickedFile[]): Received { const r = receiveInto(this.svc.projectPath(sessionId), files); if (r.skills.length) this.svc.reloadSkills(sessionId); return r }
+  async receive(sessionId: string, files: PickedFile[]): Promise<Received> { const r = await receiveInto(this.svc.projectPath(sessionId), files); if (r.skills.length) this.svc.reloadSkills(sessionId); return r }
 
   // Rotinas --------------------------------------------------------------------------------------
   routines(sessionId: string) { return this.svc.repo.setting<Routine[]>(`rotinas:${sessionId}`) ?? [] }

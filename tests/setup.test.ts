@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { ChatService, proposalFromBlueprint, type KeyStore } from '../core/chat/chat'
 import { AccountError, ClaudeAccount, explainAccount } from '../core/claude/account'
 import { blueprintSchema, roundSchema, needsSchema, routingSchema } from '../core/interview'
+import { pickedFolder } from '../core/company/folders'
 import { newer, Updater } from '../core/updater'
 import type { CompanyProposal, UpdateState } from '../shared/types'
 import { editOf, files, makeService, tmp, until } from './helpers'
@@ -87,9 +88,9 @@ describe('empresa do zero', () => {
     const { svc, acc, chat, id } = await studio(), src = join(tmp(), 'skills'), out = tmp(); files(src, { 'copy/SKILL.md': '---\nname: copy\ndescription: Escreve anúncios\n---\nTexto da pessoa', 'seo/SKILL.md': '---\nname: seo\ndescription: Otimiza páginas\n---\nx' })
     acc.round = { ...acc.round, perguntas: [{ ...acc.round.perguntas[0], pergunta: 'Envie suas skills', opcoes: [], documento: true, link: false } as any, { ...acc.round.perguntas[0], pergunta: 'Qual o link do site?', opcoes: [], documento: false, link: false } as any] }
     const r = await chat.interviewAnswer(id, FIRST, false); expect(r.interview.steps[1].questions.map(q => [!!q.document, !!q.link])).toEqual([[true, false], [false, true]])
-    expect(chat.interviewFiles(id, 'e2q1', [{ name: 'skills', path: src, kind: 'folder' }])).toEqual(['skills (2 skills)']); expect(chat.interviewFiles(id, 'e2q1', [{ name: 'skills', path: src, kind: 'folder' }])).toHaveLength(1); expect(() => chat.interviewFiles(id, 'nada', [])).toThrow('não recebe')
+    const pack = await pickedFolder(src); expect(chat.interviewFiles(id, 'e2q1', [pack])).toEqual(['skills (2 skills)']); expect(chat.interviewFiles(id, 'e2q1', [pack])).toHaveLength(1); expect(() => chat.interviewFiles(id, 'nada', [])).toThrow('não recebe')
     const done = await chat.interviewAnswer(id, { e2q1: 'Enviado: skills (2 skills)', e2q2: 'https://padaria.com/' }, true), ask = acc.asks.find(a => a.system.includes('Blueprint da empresa'))!; expect(ask.prompt).toContain('Skill copy: Escreve anúncios'); expect(ask.prompt).toContain('https://padaria.com/')
-    await chat.routed(id); await svc.commit(id, editOf(done.proposal!), out)
+    await chat.routed(id); svc.commit(id, editOf(done.proposal!), out); await svc.deliver(id); expect(svc.repo.setting(`documentos:${id}`)).toBeNull()
     expect(readFileSync(join(out, '.claude/skills/copy/SKILL.md'), 'utf8')).toContain('Texto da pessoa'); expect(readFileSync(join(out, 'documentos/links.md'), 'utf8')).toContain('https://padaria.com/'); expect(svc.snapshot(id).agents.find(a => a.key === 'claude:main')!.skills.map(s => s.name).sort()).toEqual(['copy', 'seo'])
   })
   it('uma falha não perde as respostas', async () => {

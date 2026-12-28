@@ -1,4 +1,4 @@
-import { ArrowUp, Eraser, FolderUp, Paperclip, Square, X } from 'lucide-react'
+import { ArrowUp, Eraser, FileUp, FolderUp, Paperclip, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChatChannel, ChatMessage, CompanyProposal, CompanyState } from '../../shared/types'
 import type { PickedDocument } from '../../shared/ipc'
@@ -31,7 +31,8 @@ export function Conversation({ sessionId, channel, hints, onProposal, company }:
     else if (d.kind === 'done' || d.kind === 'error') void reload().then(() => { setLive(null); setBusy(false); area.current?.focus() })
   }) }, [sessionId, channel, reload]) // eslint-disable-line
   useLayoutEffect(() => { if (stick.current) end.current?.scrollIntoView({ block: 'end' }) }, [items, live, cards, ids])
-  const attach = (from: () => Promise<PickedDocument[]>) => void attempt(async () => { const f = await from(); setFiles(x => [...x, ...f].slice(0, 10)) })
+  const [clip, setClip] = useState(false), [reading, setReading] = useState(false)
+  const attach = (from: () => Promise<PickedDocument[]>) => { setClip(false); setReading(true); void attempt(async () => { const f = await from(); setFiles(x => [...x, ...f].slice(0, 10)); area.current?.focus() }).finally(() => setReading(false)) }
   const send = async (value = text) => {
     if (busy || (!value.trim() && !files.length)) return
     const sent = files; setBusy(true); setError(null); setText(''); setFiles([]); stick.current = true
@@ -50,8 +51,9 @@ export function Conversation({ sessionId, channel, hints, onProposal, company }:
     <form className="composer" onSubmit={e => { e.preventDefault(); void send() }}>
       {files.length > 0 && <div className="chips">{files.map(f => <span key={f.token}>{f.name}{f.detail && <small className="quiet">{f.detail}</small>}<button type="button" onClick={() => setFiles(x => x.filter(y => y !== f))} aria-label={`Remover ${f.name}`}><X /></button></span>)}</div>}
       <textarea ref={area} value={text} onChange={e => setText(e.target.value)} rows={2} placeholder="Escreva uma mensagem" aria-label="Mensagem" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} />
-      <div><button type="button" className="icon" onClick={() => attach(company?.command ? api.pickDocuments : api.pickTextFiles)} title="Anexar arquivos" aria-label="Anexar arquivos"><Paperclip /></button>
-        <button type="button" className="icon" onClick={() => attach(api.pickFolder)} title="Anexar uma pasta inteira, como a de skills" aria-label="Anexar pasta"><FolderUp /></button>
+      <div><span className="clip" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setClip(false) }} onKeyDown={e => { if (e.key === 'Escape' && clip) { e.stopPropagation(); setClip(false) } }}>
+        <button type="button" className="icon" disabled={reading} onClick={() => setClip(!clip)} aria-expanded={clip} title="Anexar arquivos ou uma pasta" aria-label="Anexar">{reading ? <span className="spin" /> : <Paperclip />}</button>
+        {clip && <span className="clip-menu"><button type="button" autoFocus onClick={() => attach(api.pickFolder)}><FolderUp />Pasta inteira<small>Skills ou documentos, de qualquer tamanho</small></button><button type="button" onClick={() => attach(company?.command ? api.pickDocuments : api.pickTextFiles)}><FileUp />Arquivos</button></span>}</span>
         <button type="button" className="icon" disabled={busy || !items?.length} onClick={() => void attempt(async () => { await api.chatClear(sessionId, channel); await reload() })} title="Limpar conversa" aria-label="Limpar conversa"><Eraser /></button>
         <select value={claude.model} disabled={busy} onChange={e => void attempt(async () => useAtlas.setState({ claude: await api.claudeModel(e.target.value) }))} aria-label="Modelo">{MODELS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
         {busy ? <button type="button" className="send" onClick={() => void api.chatCancel(sessionId, channel)} title="Parar" aria-label="Parar"><Square /></button> : <button className="send" disabled={!text.trim() && !files.length} title="Enviar (Enter)" aria-label="Enviar"><ArrowUp /></button>}</div>

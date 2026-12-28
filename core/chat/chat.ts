@@ -11,7 +11,7 @@ import { asLink } from '../../shared/links'
 import { ClaudeAccount, AccountError, explainAccount, type PlainTool } from '../claude/account'
 import type { Conductor } from '../company/conductor'
 import { docxText } from '../company/documents'
-import { folderText, readFolder, summary, told as receivedText, type PickedFile } from '../company/folders'
+import { folderText, told as receivedText, type PickedFile } from '../company/folders'
 import { isDue } from '../company/routines'
 import { CATALOG } from '../mcp/catalog'
 import { blueprintPrompt, blueprintSchema, MAX_ROUNDS, needsPrompt, needsSchema, newInterview, roundPrompt, roundSchema, routingPrompt, routingSchema, transcript, type BlueprintDesign } from '../interview'
@@ -24,7 +24,7 @@ export type ChatModel = (typeof CHAT_MODELS)[number]
 
 /** Implementado no processo principal com o cofre do sistema operacional (DPAPI no Windows). */
 export interface KeyStore { get(): Promise<string | null>; set(key: string): Promise<void>; clear(): Promise<void> }
-export interface Attachment { name: string; path?: string; text?: string; kind?: PickedFile['kind'] }
+export interface Attachment { name: string; path?: string; text?: string; kind?: PickedFile['kind']; about?: PickedFile['about'] }
 /** Texto de um anexo, para as conversas em que o Claude não abre arquivos. */
 export function attachmentText(f: Attachment): string | null {
   if (f.text !== undefined || !f.path) return f.text ?? null
@@ -253,8 +253,8 @@ export class ChatService {
     const client = this.mode() === 'account' ? await this.ready() : await this.client()
     const command = channel === 'consult' && this.commands(sessionId)
     let extra: string[]
-    if (command) { const picked = files.filter(f => !!f.path) as PickedFile[]; extra = picked.length ? [receivedText(this.conductor!.receive(sessionId, picked))] : [] }
-    else extra = files.map(f => { if (f.kind === 'folder') { const list = this.keep(sessionId, channel, f as PickedFile); return `<pasta nome=${JSON.stringify(f.name)}>\n${folderText(f.path!, !list)}\n</pasta>${list ? '\nEsta pasta será copiada para a empresa quando ela for criada.' : ''}` } const t = attachmentText(f); if (!t) throw new UserError(`"${f.name}" não pode ser lido nesta conversa. Envie um arquivo de texto ou Word de até 1 MB.`); return `<arquivo nome=${JSON.stringify(f.name)}>\n${t}\n</arquivo>` })
+    if (command) { const picked = files.filter(f => !!f.path) as PickedFile[]; if (picked.some(f => f.kind === 'folder')) this.onDelta({ sessionId, channel, messageId: 'envio', kind: 'tool', text: 'Copiando a pasta para a empresa' }); extra = picked.length ? [receivedText(await this.conductor!.receive(sessionId, picked))] : [] }
+    else extra = await Promise.all(files.map(async f => { if (f.kind === 'folder') { const list = this.keep(sessionId, channel, f as PickedFile); return `<pasta nome=${JSON.stringify(f.name)}>\n${list ? f.about?.text ?? '' : await folderText(f.path!)}\n</pasta>${list ? '\nEsta pasta será copiada para a empresa quando ela for criada.' : ''}` } const t = attachmentText(f); if (!t) throw new UserError(`"${f.name}" não pode ser lido nesta conversa. Envie um arquivo de texto ou Word de até 1 MB.`); return `<arquivo nome=${JSON.stringify(f.name)}>\n${t}\n</arquivo>` }))
     if (this.running.has(slot)) throw new UserError('O Claude ainda está respondendo.')
     const abort = new AbortController()
     this.running.set(slot, abort)
@@ -361,18 +361,18 @@ export class ChatService {
   }
 
   private docs(id: string) { return this.svc.repo.setting<(PickedFile & { q: string })[]>(`documentos:${id}`) ?? [] }
-  private told(id: string, i: Interview) { return transcript(i, this.docs(id).filter(d => d.kind !== 'link').map(d => { if (d.kind !== 'folder') return { name: d.name, text: attachmentText(d) }; try { return { name: `Pasta ${d.name}`, text: folderText(d.path, false) } } catch { return { name: `Pasta ${d.name}`, text: null } } })) }
+  private told(id: string, i: Interview) { return transcript(i, this.docs(id).filter(d => d.kind !== 'link').map(d => { if (d.kind !== 'folder') return { name: d.name, text: attachmentText(d) }; return { name: `Pasta ${d.name}`, text: d.about?.text ?? null } })) }
   /** Pasta enviada enquanto a empresa é desenhada na conversa: guarda para copiar na criação. */
   private keep(id: string, channel: ChatChannel, f: PickedFile): boolean {
     if (channel !== 'design') return false
-    this.svc.repo.setSetting(`documentos:${id}`, [...this.docs(id).filter(d => d.path !== f.path), { name: f.name, path: f.path, kind: f.kind, q: 'conversa' }]); return true
+    this.svc.repo.setSetting(`documentos:${id}`, [...this.docs(id).filter(d => d.path !== f.path), { name: f.name, path: f.path, kind: f.kind, about: f.about, q: 'conversa' }]); return true
   }
   /** Arquivos escolhidos numa pergunta da entrevista. São copiados para a empresa quando ela for criada. */
   interviewFiles(id: string, q: string, files: PickedFile[], links: string[] = []): string[] {
     if (!(/^doc\d$/.test(q) && this.svc.proposal(id)?.needs) && !this.interview(id).steps.at(-1)!.questions.some(x => x.id === q && (x.document || x.link))) throw new UserError('Esta pergunta não recebe arquivos.')
-    const now = this.docs(id).filter(d => d.q === q), all = files.length || links.length ? [...now, ...[...files, ...links.map(l => ({ name: l, path: l, kind: 'link' as const }))].filter(f => !now.some(d => d.path === f.path)).map(f => ({ name: f.name, path: f.path, kind: f.kind, q }))] : []
+    const now = this.docs(id).filter(d => d.q === q), all = files.length || links.length ? [...now, ...[...files, ...links.map((l): PickedFile => ({ name: l, path: l, kind: 'link' }))].filter(f => !now.some(d => d.path === f.path)).map(f => ({ name: f.name, path: f.path, kind: f.kind, about: f.about, q }))] : []
     if (all.length > 20) throw new UserError('Uma pergunta recebe até 20 itens. Reúna os arquivos em uma pasta e envie a pasta.')
-    this.svc.repo.setSetting(`documentos:${id}`, [...this.docs(id).filter(d => d.q !== q), ...all]); return all.map(d => (d.kind === 'folder' ? `${d.name} (${summary(readFolder(d.path))})` : d.name))
+    this.svc.repo.setSetting(`documentos:${id}`, [...this.docs(id).filter(d => d.q !== q), ...all]); return all.map(d => (d.kind === 'folder' ? `${d.name} (${d.about?.detail ?? 'pasta'})` : d.name))
   }
 
   // Agente de conexões: lê a entrevista e aplica a skill conexao-mcp ------------------------------
