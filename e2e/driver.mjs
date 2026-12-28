@@ -26,7 +26,7 @@ export async function launch({ data, port = 9333, inspect, exe, width = 1440, he
     /** Clica de verdade no elemento que contém o texto (ou seletor css=). */
     click: async (what, t = 8000) => {
       const q = JSON.stringify(what); let p
-      for (const end = Date.now() + t; Date.now() < end; await wait(120)) { p = await ev(`const w=${q};const l=w.startsWith('css=')?[...document.querySelectorAll(w.slice(4))]:[...document.querySelectorAll('button,summary,label,a')].filter(e=>(e.innerText||'').includes(w)||e.getAttribute('aria-label')===w);const e=l.find(e=>e.offsetParent!==null&&!e.disabled);if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}`); if (p) break }
+      for (const end = Date.now() + t; Date.now() < end; await wait(120)) { p = await ev(`const w=${q};const l=w.startsWith('css=')?[...document.querySelectorAll(w.slice(4))]:[...document.querySelectorAll('button,summary,label,a')].filter(e=>(e.innerText||'').includes(w)||e.getAttribute('aria-label')===w);const on=l.filter(e=>e.offsetParent!==null&&!e.disabled),e=on.find(e=>e.getAttribute('aria-label')===w||(e.innerText||'').trim()===w)??on[0];if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}`); if (p) break }
       if (!p) throw new Error(`Não encontrei "${what}"`)
       await app.clickAt(p.x, p.y); await wait(150)
     },
@@ -36,7 +36,7 @@ export async function launch({ data, port = 9333, inspect, exe, width = 1440, he
     close: async () => { const gone = child.exitCode !== null ? true : new Promise(r => child.once('exit', () => r(true))); cmd('Browser.close').catch(() => {}); if (!(await Promise.race([gone, wait(4000)]))) child.kill(); ws.close() },
   }
   await app.until(`!!document.querySelector('#root')?.firstElementChild`, 'interface montada')
-  if (semConta && await app.ev(`return !!document.querySelector('.first')`)) await app.click('Agora não')
+  if (semConta) { await app.until(`document.querySelector('.first,.welcome,.stage,.onboard')`, 'primeira tela'); for (let i = 0; i < 4 && (await app.ev(`return !!document.querySelector('.first')`)); i++) { await app.click('Agora não'); await wait(300) } }
   return app
 }
 export { existsSync, join, wait }

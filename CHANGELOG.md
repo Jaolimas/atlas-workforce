@@ -1,5 +1,22 @@
 # Mudanças
 
+## 0.3.0, 28/12/2026
+- A aba do Claude comanda a empresa: aciona os agentes, grava documentos e mostra os pedidos de aprovação na própria conversa.
+- Modos Pedir aprovação e Autônomo, por empresa, com permissões que você pode lembrar e esquecer.
+- A entrevista pede documentos, como o currículo, e um agente aponta as contas e os arquivos que faltam.
+- Conexões por MCP com passo a passo: Gmail, Drive, Agenda, Notion, Obsidian, pastas, Slack, WhatsApp Business, ClickUp, Trello, Tavily, Firecrawl, GitHub, Supabase, PostgreSQL, Context7, Figma e Composio.
+- Trabalho: texto sendo escrito, documentos e um navegador à vista.
+- Rotinas diárias.
+- Todo agente do projeto tem um `MEMORY.md`. O ATLAS cria o que faltar e nunca sobrescreve.
+- Personagens atravessam uns aos outros e não travam mais no caminho.
+
+### Limitações conhecidas
+- Só o Claude principal aparece digitando letra a letra; o texto dos outros agentes chega em blocos.
+- Rotinas só rodam com o ATLAS aberto. A do dia roda ao abrir, se o horário já passou.
+- Trello e WhatsApp passam pelo Composio. O WhatsApp pessoal não tem caminho oficial.
+- Alguns sites, como o login do Google, podem recusar o navegador embutido.
+- O login real de Notion, ClickUp, Supabase, Tavily, Firecrawl, Composio e GitHub e um banco PostgreSQL ainda não foram testados com contas.
+
 ## 0.2.0, 28/12/2026
 - Login com a conta do Claude no primeiro uso, pelo Claude Code oficial. A chave da API continua como alternativa.
 - Empresa do zero: uma entrevista por etapas monta áreas, agentes, limites de cada um e a ordem de implementação.

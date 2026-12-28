@@ -75,18 +75,15 @@ export class Nav {
   }
   /** Linha reta livre, amostrada a meia célula. */
   clear(a: Vec, b: Vec) {
-    const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / (CELL / 2))
+    const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / (CELL / 6))
     for (let i = 0; i <= n; i++) { const t = n ? i / n : 0; if (!this.isFree(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return false }
     return true
   }
-  /** A* em 8 direções, sem cortar quinas, com atalhos em linha reta no final. `blocked` desvia de gente parada. */
-  path(from: Vec, to: Vec, blocked?: Vec[]): Vec[] | null {
+  /** A* em 8 direções, sem cortar quinas, com atalhos em linha reta no final. */
+  path(from: Vec, to: Vec): Vec[] | null {
     const a = this.nearest(from.x, from.z), b = this.nearest(to.x, to.z)
     if (!a || !b) return null
     const s = this.cell(a.x, a.z), t = this.cell(b.x, b.z), { w, g, mark, free } = this, run = ++this.run
-    const avoid = new Set<number>()
-    for (const p of blocked ?? []) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) avoid.add(this.cell(p.x + di * CELL, p.z + dj * CELL))
-    avoid.delete(s); avoid.delete(t)
     const tx = t % w, tz = Math.floor(t / w), est = (k: number) => { const dx = Math.abs((k % w) - tx), dz = Math.abs(Math.floor(k / w) - tz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz) }
     const heap: [number, number][] = [[est(s), s]], closed = new Set<number>()
     const push = (e: [number, number]) => { heap.push(e); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p } }
@@ -100,7 +97,7 @@ export class Nav {
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue
         const nx = x + di, m = k + dj * w + di
-        if (nx < 0 || nx >= w || m < 0 || m >= free.length || !free[m] || avoid.has(m)) continue
+        if (nx < 0 || nx >= w || m < 0 || m >= free.length || !free[m]) continue
         if (di && dj && (!free[k + di] || !free[k + dj * w])) continue
         const c = g[k] + (di && dj ? 1.414 : 1)
         if (mark[m] !== run || c < g[m]) { mark[m] = run; g[m] = c; this.from[m] = k; push([c + est(m), m]) }
@@ -111,7 +108,7 @@ export class Nav {
     for (let k = t; k !== -1; k = this.from[k]) cells.push(this.center(k))
     cells.reverse()
     const out = [cells[0]]
-    for (let i = 0; i < cells.length - 1;) { let j = cells.length - 1; while (j > i + 1 && (!this.clear(cells[i], cells[j]) || (blocked?.length && j > i + 6))) j--; out.push(cells[j]); i = j }
+    for (let i = 0; i < cells.length - 1;) { let j = cells.length - 1; while (j > i + 1 && !this.clear(cells[i], cells[j])) j--; out.push(cells[j]); i = j }
     return out
   }
 }

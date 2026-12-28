@@ -37,7 +37,13 @@ export function Dialog({ title, children, onClose, wide }: { title: string; chil
 }
 /** Markdown mínimo e seguro: gera nós do React, nunca HTML. */
 export function Prose({ text }: { text: string }) {
-  const inline = (s: string) => s.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((p, i) => (p.startsWith('**') && p.length > 4 ? <strong key={i}>{p.slice(2, -2)}</strong> : p.startsWith('`') && p.length > 2 ? <code key={i}>{p.slice(1, -1)}</code> : p))
+  const inline = (s: string): ReactNode[] => s.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https:\/\/[^\s)]+\)|https:\/\/[^\s<>|)\]]+[^\s<>|)\].,;:!?])/g).map((p, i) => {
+    if (p.startsWith('**') && p.length > 4) return <strong key={i}>{inline(p.slice(2, -2))}</strong>
+    if (p.startsWith('`') && p.length > 2) return <code key={i}>{p.slice(1, -1)}</code>
+    const a = /^\[([^\]]+)\]\((https:.+)\)$/.exec(p), url = a?.[2] ?? (/^https:\/\/\S+$/.test(p) ? p : null)
+    return url ? <a key={i} href={url} title={url} target="_blank" rel="noreferrer">{a?.[1] ?? p}</a> : p
+  })
+  const cells = (r: string) => r.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replaceAll('\\|', '|'))
   const out: ReactNode[] = [], lines = text.split('\n')
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
@@ -45,7 +51,10 @@ export function Prose({ text }: { text: string }) {
     const li = /^\s*(?:[-*]|\d+\.)\s+(.*)/.exec(l)
     if (li) { const items = [li[1]], ordered = /^\s*\d/.test(l); let m; while (i + 1 < lines.length && (m = /^\s*(?:[-*]|\d+\.)\s+(.*)/.exec(lines[i + 1]))) { items.push(m[1]); i++ } const kids = items.map((t, k) => <li key={k}>{inline(t)}</li>); out.push(ordered ? <ol key={i}>{kids}</ol> : <ul key={i}>{kids}</ul>); continue }
     const h = /^(#{1,4})\s+(.*)/.exec(l); if (h) { out.push(<h4 key={i}>{inline(h[2])}</h4>); continue }
-    if (/^\s*\|.*\|\s*$/.test(l)) { const rows: string[] = [l]; while (i + 1 < lines.length && /^\s*\|/.test(lines[i + 1])) rows.push(lines[++i]); out.push(<pre key={i}>{rows.join('\n')}</pre>); continue }
+    if (/^\s*\|.*\|\s*$/.test(l)) { const rows: string[] = [l]; while (i + 1 < lines.length && /^\s*\|/.test(lines[i + 1])) rows.push(lines[++i]); 
+      const head = rows[1] && /^[\s|:-]+$/.test(rows[1]) ? cells(rows[0]) : null
+      out.push(<div key={i} className="tablewrap"><table>{head && <thead><tr>{head.map((c, k) => <th key={k}>{inline(c)}</th>)}</tr></thead>}<tbody>{rows.slice(head ? 2 : 0).map((r, k) => <tr key={k}>{cells(r).map((c, n) => <td key={n}>{inline(c)}</td>)}</tr>)}</tbody></table></div>); continue
+    }
     if (l.trim()) out.push(<p key={i}>{inline(l)}</p>)
   }
   return <div className="prose">{out}</div>

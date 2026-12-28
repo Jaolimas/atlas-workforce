@@ -7,7 +7,7 @@
 
 ## Regras do projeto
 - **Nada de atividade inventada.** Um personagem só trabalha se houver um evento. Dados simulados levam a marca de demonstração.
-- **Só responder ao que foi pedido.** Não crie canal que altere agentes, skills ou memórias. Aprovar e recusar só valem para um pedido em espera, mostrado inteiro.
+- **Só agir com ordem da pessoa.** Não crie canal que edite agentes, skills ou memórias. Ferramenta nova passa por `core/company/policy.ts` e, na dúvida, pergunta. Aprovar e recusar só valem para um pedido em espera, mostrado inteiro.
 - **Sem agentes inventados.** Uma dedução, como a de gerente, aparece como proposta.
 - **Só integrações oficiais**, sem extrair credenciais.
 - **Arte original.** Não copie código ou imagens de outros projetos. A pasta `escritorios` é referência visual.

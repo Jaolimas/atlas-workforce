@@ -1,4 +1,4 @@
-import { Activity, Building, Building2, ClipboardCheck, History, LayoutDashboard, Layers, LayoutGrid, Network, Plus, Settings2, Users, X } from 'lucide-react'
+import { Activity, Building, Building2, ClipboardCheck, Clock, FileText, History, LayoutDashboard, Layers, LayoutGrid, Network, Plug, Plus, Settings2, Users, X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { STATE_LABEL } from '../../shared/types'
 import type { ViewMode } from '../engine/engine'
@@ -14,11 +14,11 @@ import { Settings } from './Settings'
 import { getEngine, Stage } from './Stage'
 import { UpdateButton } from './Update'
 
-const NAV: [Section, ReactNode][] = [['overview', <LayoutDashboard />], ['company', <Building2 />], ['departments', <Network />], ['agents', <Users />], ['approvals', <ClipboardCheck />], ['activity', <Activity />], ['history', <History />]]
+const NAV: [Section, ReactNode][] = [['overview', <LayoutDashboard />], ['company', <Building2 />], ['departments', <Network />], ['agents', <Users />], ['approvals', <ClipboardCheck />], ['work', <FileText />], ['connections', <Plug />], ['routines', <Clock />], ['activity', <Activity />], ['history', <History />]]
 const MODES: [ViewMode, string, ReactNode][] = [['building', 'Prédio completo', <Building />], ['floor', 'Andar selecionado', <Layers />], ['global', 'Visão global', <LayoutGrid />]]
 
 export function App() {
-  const ready = useAtlas(s => s.ready), fatal = useAtlas(s => s.fatal), snap = useAtlas(s => s.snap), draftId = useAtlas(s => s.draftId), agentId = useAtlas(s => s.agentId), chat = useAtlas(s => s.chat), settings = useAtlas(s => s.settings), loading = useAtlas(s => s.loading), tier = useAtlas(s => s.diag?.tier), calm = useAtlas(s => s.prefs.reduceMotion), first = useAtlas(s => !!s.claude && !s.claude.source && !s.prefs.claudeLater)
+  const ready = useAtlas(s => s.ready), fatal = useAtlas(s => s.fatal), snap = useAtlas(s => s.snap), draftId = useAtlas(s => s.draftId), agentId = useAtlas(s => s.agentId), chat = useAtlas(s => s.chat), settings = useAtlas(s => s.settings), loading = useAtlas(s => s.loading), tier = useAtlas(s => s.diag?.tier), calm = useAtlas(s => s.prefs.reduceMotion), wide = useAtlas(s => s.section === 'work'), first = useAtlas(s => !!s.claude && !s.claude.source && !s.prefs.claudeLater)
   useEffect(() => { if (ready) { const s = document.getElementById('splash'); s?.classList.add('off'); setTimeout(() => s?.remove(), 400) } }, [ready])
   useEffect(() => { const c = document.documentElement.classList; c.toggle('flat', tier === 'baixa'); c.toggle('calm', calm) }, [tier, calm])
   useEffect(shortcuts, [])
@@ -27,7 +27,7 @@ export function App() {
   return <>
     <TitleBar />
     {first ? <FirstRun /> : draftId ? <Onboarding key={draftId} draftId={draftId} /> : !snap && !loading ? <Welcome /> : <>
-      <Stage /><Side /><Panel />{snap && <><ModeBar /><StatusBar /></>}
+      <Stage /><Side /><Panel />{snap && !wide && <><ModeBar /><StatusBar /></>}
       {snap && agentId && <AgentDrawer key={agentId} id={agentId} />}{snap && chat && !agentId && <ChatDrawer />}{loading && <div className="veil"><Loading label="Abrindo a empresa" /></div>}
     </>}
     {settings && <Settings />}<Toasts />

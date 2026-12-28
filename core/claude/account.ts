@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import type { McpClaudeAIProxyServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import type { ClaudeAccountInfo } from '../../shared/types'
 import { log } from '../logger'
@@ -20,9 +21,11 @@ export function findClaude(): string | null {
   ].find(p => existsSync(p)) ?? null
 }
 /** Credenciais e ajustes de outras sessões não podem vazar para as chamadas do ATLAS, nem trocar a conta usada. */
-const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^(CLAUDE|ANTHROPIC|ELECTRON_|NODE_OPTIONS)/i.test(k))) as Record<string, string>
+export const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !/^(CLAUDE|ANTHROPIC|ELECTRON_|NODE_OPTIONS)/i.test(k))) as Record<string, string>
 
 export interface PlainTool { name: string; description: string; inputSchema: z.ZodObject; run: (i: any) => Promise<string> }
+/** Conector que a pessoa já autorizou na própria conta do Claude. O ATLAS recebe só o endereço dele, nunca a credencial. */
+export interface AccountConnector { name: string; connected: boolean; config: McpClaudeAIProxyServerConfig; tools: { name: string; readOnly: boolean }[] }
 interface Ask { system: string; prompt: string; model: string; effort: 'low' | 'medium'; signal: AbortSignal }
 
 /**
@@ -34,7 +37,7 @@ export class ClaudeAccount {
   private signing: ChildProcess | null = null
   constructor(private dir: string, private find: () => string | null = findClaude) {}
 
-  private exe() { const e = this.find(); if (!e) throw new UserError('O Claude Code não foi encontrado neste computador. Instale-o e tente de novo.'); return e }
+  exe() { const e = this.find(); if (!e) throw new UserError('O Claude Code não foi encontrado neste computador. Instale-o e tente de novo.'); return e }
   private run(args: string[]) {
     mkdirSync(this.dir, { recursive: true })
     const exe = this.exe(), js = /\.[cm]?js$/.test(exe)
@@ -79,6 +82,18 @@ export class ClaudeAccount {
       abortController, pathToClaudeCodeExecutable: this.exe(), cwd: this.dir, env: cleanEnv(), model: o.model, effort: o.effort, systemPrompt: o.system,
       tools: [], settingSources: [], strictMcpConfig: true, persistSession: false, permissionMode: 'dontAsk' as const,
     }
+  }
+  /** Lista os conectores da conta. Não envia nenhum pedido ao modelo, então não gasta o plano. */
+  async connectors(): Promise<AccountConnector[]> {
+    const { query } = await import('@anthropic-ai/claude-agent-sdk'); mkdirSync(this.dir, { recursive: true })
+    let end = () => {}; const idle = new Promise<void>(r => { end = r }), abortController = new AbortController()
+    const q = query({ prompt: (async function* () { await idle })(), options: { abortController, pathToClaudeCodeExecutable: this.exe(), cwd: this.dir, env: cleanEnv(), settingSources: [], persistSession: false } })
+    void (async () => { try { for await (const _ of q) { /* nada é pedido */ } } catch { /* encerrada abaixo */ } })()
+    try {
+      let list = await q.mcpServerStatus()
+      for (const stop = Date.now() + 25_000; Date.now() < stop && (!list.length || list.some(s => s.status === 'pending')); list = await q.mcpServerStatus()) { if (!list.length && Date.now() > stop - 17_000) break; await new Promise(r => setTimeout(r, 600)) }
+      return list.flatMap(s => (s.scope === 'claudeai' && s.config && 'type' in s.config && s.config.type === 'claudeai-proxy' ? [{ name: s.name.replace(/^claude\.ai /, ''), connected: s.status === 'connected', config: s.config, tools: (s.tools ?? []).map(t => ({ name: t.name, readOnly: t.annotations?.readOnly === true })) }] : []))
+    } finally { end(); abortController.abort() }
   }
   async structured<T>(o: Ask & { schema: z.ZodType<T> }): Promise<T> {
     const { query } = await import('@anthropic-ai/claude-agent-sdk')

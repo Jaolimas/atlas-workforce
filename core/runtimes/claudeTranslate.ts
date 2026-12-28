@@ -1,3 +1,4 @@
+import { toolLabel } from '../../shared/tools'
 import { basename } from 'node:path'
 import { redact } from '../logger'
 import { MAIN_KEY } from './claudeProject'
@@ -72,7 +73,7 @@ export class HookTranslator {
         const list = this.pending.get(runId) ?? [], key = sign(), call = [...(this.calls.get(runId) ?? [])].find(([c, s]) => s === key && !list.some(p => p.call === c))?.[0] ?? null
         const id = call ? `a:t:${call}` : `a:${once('perm')}`
         this.pending.set(runId, [...list, { id, tool: String(h.tool_name), call }])
-        return [ev(id, 'approval.pending', { approvalId: id, tool: String(h.tool_name), title: `Permissão para usar ${h.tool_name}`, detail: describeTool(h.tool_name, h.tool_input) })]
+        return [ev(id, 'approval.pending', { approvalId: id, tool: String(h.tool_name), title: String(h.tool_name).startsWith('mcp__') ? toolLabel(String(h.tool_name)) : `Permissão para usar ${h.tool_name}`, detail: describeTool(h.tool_name, h.tool_input) })]
       }
       case 'PermissionDenied': return settle('negada', h.tool_use_id ? String(h.tool_use_id) : undefined)
       case 'SubagentStop': case 'Stop': return finish('task.completed', { result: clip(h.last_assistant_message, 400) })

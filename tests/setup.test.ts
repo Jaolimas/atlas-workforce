@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ChatService, proposalFromBlueprint, type KeyStore } from '../core/chat/chat'
 import { AccountError, ClaudeAccount, explainAccount } from '../core/claude/account'
-import { blueprintSchema, roundSchema, routingSchema } from '../core/interview'
+import { blueprintSchema, roundSchema, needsSchema, routingSchema } from '../core/interview'
 import { newer, Updater } from '../core/updater'
 import type { CompanyProposal, UpdateState } from '../shared/types'
 import { editOf, files, makeService, tmp, until } from './helpers'
@@ -53,6 +53,7 @@ class Fake extends ClaudeAccount {
     if (o.schema === roundSchema) return this.round as T
     if (o.schema === blueprintSchema) return blueprintSchema.parse(BLUE) as T
     if (o.schema === routingSchema) { await this.gate; if (this.fail) throw new AccountError('overloaded'); return { agentes: [{ chave: 'lia', modelo: 'opus', motivo: 'Decisão difícil' }, { chave: 'rui', modelo: 'haiku', motivo: 'Tarefa simples' }], evitar_desperdicio: ['Opus em triagem'], economia: ['Textos curtos'] } as T }
+    if (o.schema === needsSchema) return { conexoes: [{ id: 'notion', motivo: 'Anotar pedidos', obrigatoria: false, agentes: ['Lia'] }, { id: 'gmail', motivo: 'Ler pedidos', obrigatoria: true, agentes: ['Lia'] }, { id: 'inventado', motivo: 'x', obrigatoria: true, agentes: [] }], documentos: [{ titulo: 'Tabela de preços', motivo: 'Para responder' }] } as T
     throw new Error('pedido inesperado')
   }
 }
@@ -70,9 +71,9 @@ describe('empresa do zero', () => {
     expect(acc.asks[0].system).toContain(readFileSync('core/skills/criacao-empresa-agentes.md', 'utf8').slice(0, 200)); expect(acc.asks[0].prompt.match(/<\/respostas>/g)).toHaveLength(1)
     expect(chat.interviewBack(id).steps).toHaveLength(1); expect(chat.interview(id).steps[0].answers!.q4).toBe('Vendas'); await chat.interviewAnswer(id, FIRST, false)
     const done = await chat.interviewAnswer(id, { e2q1: 'WhatsApp' }, true); expect(done.proposal!.routing!.status).toBe('running'); expect(done.proposal!.agents[0].blueprint).toMatchObject({ mission: 'Missão de Lia', approval: ['Dar desconto'] })
-    await until(() => acc.asks.at(-1)!.system.includes(readFileSync('core/skills/roteamento-modelos-claude.md', 'utf8').slice(0, 200)))
+    for (const f of ['roteamento-modelos-claude', 'conexao-mcp']) await until(() => acc.asks.some(a => a.system.includes(readFileSync(`core/skills/${f}.md`, 'utf8').slice(0, 200))))
     let ready = false; const wait = chat.routed(id).then(() => (ready = true)); await new Promise(r => setTimeout(r, 30)); expect(ready).toBe(false); open(); await wait
-    expect(pushed.map(p => p.routing!.status)).toEqual(['running', 'done']); expect(svc.proposal(id)!.agents.map(a => a.model)).toEqual(['opus', 'haiku'])
+    expect([pushed[0].routing!.status, pushed.at(-1)!.routing!.status]).toEqual(['running', 'done']); expect(pushed.at(-1)!.needs).toMatchObject({ status: 'done', items: [{ id: 'gmail', required: true }, { id: 'notion' }], documents: [{ title: 'Tabela de preços' }] }); expect(svc.proposal(id)!.agents.map(a => a.model)).toEqual(['opus', 'haiku'])
     const folder = tmp(), s = svc.commit(id, { ...editOf(svc.proposal(id)!), models: { rui: 'sonnet' } }, folder), md = (n: string) => readFileSync(join(folder, `.claude/agents/vendas/${n}.md`), 'utf8')
     expect(md('lia')).toMatch(/^model: "?opus"?$/m); expect(md('rui')).toMatch(/^model: "?sonnet"?$/m); expect(md('lia')).toContain('## O que precisa da aprovação de uma pessoa\n\n- Dar desconto')
     expect(s.agents.find(a => a.key === 'lia')!.model).toBe('opus'); const doc = readFileSync(join(folder, '.atlas/blueprint.md'), 'utf8'); expect(doc).toContain('1. Lia: Traz clientes'); expect(doc).toContain('- Opus em triagem')

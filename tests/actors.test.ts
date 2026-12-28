@@ -10,21 +10,22 @@ const crew = (state: ActorInput['state']): ActorInput[] => Array.from({ length: 
 const run = (s: FloorSim, sec: number, each?: () => void) => { for (let t = 0; t < sec; t += 1 / 30) { s.step(1 / 30); each?.() } }
 
 describe('rotina visual', () => {
-  it.each(Object.keys(MODELS) as OfficeModelId[])('%s: 4 minutos de lazer sem atravessar móveis nem pessoas', id => {
+  it.each(Object.keys(MODELS) as OfficeModelId[])('%s: 4 minutos de lazer sem atravessar móveis, e ninguém trava no caminho', id => {
     const plan = buildPlan(id, 10), s = new FloorSim(plan, crew('idle')), seen = new Set<string>()
-    let walking = 0, through = 0, overlap = 0
+    let walking = 0, through = 0, stuck = 0
+    const last = new Map<string, string>()
     run(s, 240, () => {
       for (const a of s.actors) {
         seen.add(a.visual); if (a.phase !== 'walk') continue
         walking++; if (!plan.nav.isFree(a.x, a.z)) through++
-        for (const b of s.actors) if (b !== a && !b.seated && b.index < a.index && Math.hypot(a.x - b.x, a.z - b.z) < 0.22) overlap++
+const at = `${a.x},${a.z}`; if (last.get(a.id) === at) stuck++; last.set(a.id, at)
       }
       const spots = s.actors.filter(a => a.phase === 'stay' && a.goal.spot).map(a => a.goal.spot!.id)
       expect(new Set(spots).size).toBe(spots.length)
     })
     expect(walking).toBeGreaterThan(500)
     expect(through / walking).toBeLessThan(0.002)
-    expect(overlap / walking, 'sobreposição').toBeLessThan(0.015)
+    expect(stuck / walking, 'parado no meio do caminho').toBeLessThan(0.002)
     for (const v of ['WALKING', 'TALKING', 'PLAYING_POOL', 'COFFEE_BREAK']) expect(seen).toContain(v)
     expect(seen.has('WATCHING_TV') || seen.has('RESTING')).toBe(true)
   })
@@ -34,6 +35,11 @@ describe('rotina visual', () => {
     for (const a of s.actors) { expect(a.visual).toBe('WORKING'); expect([a.x, a.z]).toEqual([a.home.x, a.home.z]) }
     const poses = (['working', 'waiting', 'error', 'disconnected'] as const).map(st => { s.setState('a3', st); return [s.get('a3')!.visual, s.get('a3')!.pose(0)].join() })
     expect(new Set(poses).size).toBe(4)
+  })
+  it('dois personagens frente a frente se atravessam', () => {
+    const plan = buildPlan('startup-01', 10), s = new FloorSim(plan, crew('working')), [a, b] = [s.get('a1')!, s.get('a2')!]
+    const p = s.sendTo('a1', 5, 12)!, q = s.sendTo('a2', 2.2, 6.2)!; run(s, 16); s.sendTo('a1', q.x, q.z); s.sendTo('a2', p.x, p.z); run(s, 12)
+    expect(a.phase).toBe('stay'); expect(b.phase).toBe('stay'); expect(Math.hypot(b.x - p.x, b.z - p.z)).toBeLessThan(1)
   })
   it('destino manual é só visual e a rotina é retomada', () => {
     const plan = buildPlan('startup-01', 10), s = new FloorSim(plan, crew('working')), a = s.get('a4')!

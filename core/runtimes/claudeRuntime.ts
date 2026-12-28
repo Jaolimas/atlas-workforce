@@ -1,11 +1,11 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { ClaudeSessionInfo } from '../../shared/types'
+import type { ApprovalRequest, ClaudeSessionInfo } from '../../shared/types'
 import { answerable, describeRequest } from '../approval'
 import { log } from '../logger'
 import { MAIN_KEY } from './claudeProject'
 import { HookTranslator, translateMessages } from './claudeTranslate'
-import type { AdapterContext, AdapterEvent, AgentRuntime } from './types'
+import type { AdapterContext, AdapterEvent, AgentRuntime, Decision } from './types'
 
 const sdk = () => import('@anthropic-ai/claude-agent-sdk')
 
@@ -14,6 +14,7 @@ export async function listClaudeSessions(limit = 60): Promise<ClaudeSessionInfo[
   return (await listSessions({ limit })).map(s => ({ id: s.sessionId, title: (s.customTitle || s.summary || 'Sem título').slice(0, 140), projectPath: s.cwd ?? null, lastModified: s.lastModified }))
 }
 
+export const refusal = (d: Decision) => `A pessoa recusou este pedido no ATLAS.${d.note ? ` Motivo: ${d.note}` : ''}`
 const LIVE_WINDOW = 120_000, HISTORY_SESSIONS = 8, HISTORY_MESSAGES = 400
 
 interface Cursor { modified: number; main: number; task: string | null; subs: Map<string, { count: number; task: string | null; key: string }> }
@@ -41,17 +42,22 @@ export class ClaudeRuntime implements AgentRuntime {
 
   /** Para um pedido de permissão, a resposta HTTP fica aberta até alguém decidir. Nos demais, devolve na hora, sem corpo. */
   hook(body: any, closed: Promise<void>): Promise<object | null> | null {
+    return this.request(body, closed)?.then(d => d && { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: d.allow ? { behavior: 'allow' } : { behavior: 'deny', message: refusal(d) } } }) ?? null
+  }
+  /** Mesmo caminho dos hooks HTTP, usado também pelo trabalho comandado na aba do Claude. `extra` completa o que a pessoa vê. */
+  request(body: any, closed: Promise<void>, extra: { show?: Record<string, unknown> } & Pick<ApprovalRequest, 'inside' | 'always'> = {}): Promise<Decision | null> | null {
     const events = this.translator.translate(body)
     if (events.length) this.ctx.emit('claude-hooks', events)
     const id = body?.hook_event_name === 'PermissionRequest' ? events.find(e => e.type === 'approval.pending')?.payload.approvalId : null
     if (!id || !answerable(String(body.tool_name))) return null
+    const { show, ...flags } = extra
     return new Promise(done => {
-      this.ctx.hold(id, describeRequest(String(body.tool_name), body.tool_input, typeof body.cwd === 'string' ? body.cwd : this.ctx.projectPath), d => done(d && {
-        hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: d.allow ? { behavior: 'allow' } : { behavior: 'deny', message: `A pessoa recusou este pedido no ATLAS.${d.note ? ` Motivo: ${d.note}` : ''}` } },
-      }))
-      void closed.then(() => this.ctx.drop(id))
+      this.ctx.hold(id, { ...describeRequest(String(body.tool_name), show ?? body.tool_input, typeof body.cwd === 'string' ? body.cwd : this.ctx.projectPath), ...flags }, done)
+      void closed.then(() => { this.ctx.drop(id); done(null) })
     })
   }
+  /** Conversas conduzidas pelo ATLAS já chegaram ao vivo: o histórico delas não é lido de novo. */
+  known(ids: string[]) { for (const id of ids) this.translator.seenSessions.add(id) }
 
   private async tick(first = false) {
     let wait = 4000

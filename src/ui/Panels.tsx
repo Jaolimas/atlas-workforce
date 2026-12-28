@@ -1,3 +1,4 @@
+import { toolLabel } from '../../shared/tools'
 import { Activity, Building2, Check, ChevronRight, Copy, Pause, Play, Search, Trash2, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EVENT_LABEL, EVENT_TYPES, type ActivityEvent, type EventQuery, type EventType } from '../../shared/events'
@@ -5,16 +6,19 @@ import { LIMITS, STATE_LABEL, STYLE_LABEL, type Agent, type OperationalState } f
 import { api, message } from '../api'
 import { attempt, goFloor, newSession, openAgent, openSession, removeSession, useAtlas, type Section } from '../store'
 import { Approvals } from './Approvals'
+import { Connections } from './Connections'
 import { ago, clock, date, plural, SOURCE, stamp, STATE_VAR, summary, tone } from './format'
+import { Routines } from './Routines'
+import { Work } from './Work'
 import { Avatar, Dialog, Empty, Loading, StateDot, useNow, VirtualList } from './kit'
 
-export const SECTION_TITLE: Record<Section, string> = { overview: 'Visão geral', company: 'Empresa', departments: 'Departamentos', agents: 'Agentes', approvals: 'Aprovações', activity: 'Atividades', history: 'Histórico', sessions: 'Sessões' }
-const VIEWS: Record<Section, () => React.JSX.Element | null> = { overview: Overview, company: CompanyInfo, departments: Departments, agents: Agents, approvals: Approvals, activity: Live, history: History, sessions: Sessions }
+export const SECTION_TITLE: Record<Section, string> = { overview: 'Visão geral', company: 'Empresa', departments: 'Departamentos', agents: 'Agentes', approvals: 'Aprovações', work: 'Trabalho', connections: 'Conexões', routines: 'Rotinas', activity: 'Atividades', history: 'Histórico', sessions: 'Sessões' }
+const VIEWS: Record<Section, () => React.JSX.Element | null> = { overview: Overview, company: CompanyInfo, departments: Departments, agents: Agents, approvals: Approvals, work: Work, connections: Connections, routines: Routines, activity: Live, history: History, sessions: Sessions }
 export function Panel() {
   const section = useAtlas(s => s.section), has = useAtlas(s => !!s.snap)
   if (!section || (!has && section !== 'sessions')) return null
   const View = VIEWS[section]
-  return <section className="panel glass" aria-label={SECTION_TITLE[section]} key={section}><header><h2>{SECTION_TITLE[section]}</h2><button className="icon" onClick={() => useAtlas.setState({ section: null })} aria-label="Fechar painel" title="Fechar painel (Esc)"><X /></button></header><View /></section>
+  return <section className={`panel glass ${section === 'work' ? 'wide' : ''}`} aria-label={SECTION_TITLE[section]} key={section}><header><h2>{SECTION_TITLE[section]}</h2><button className="icon" onClick={() => useAtlas.setState({ section: null })} aria-label="Fechar painel" title="Fechar painel (Esc)"><X /></button></header><View /></section>
 }
 
 const STATES: OperationalState[] = ['working', 'waiting', 'idle', 'error', 'disconnected']
@@ -87,7 +91,7 @@ function Agents() {
 }
 function EventRow({ e }: { e: ActivityEvent }) {
   const a = useAtlas(s => (e.agentId ? s.agents.get(e.agentId) : undefined)), text = summary(e)
-  return <button className="event" onClick={() => a && openAgent(a.id)} disabled={!a} title={[EVENT_LABEL[e.type], text, e.payload.detail, `Origem: ${SOURCE[e.source] ?? e.source}`, stamp(e.timestamp)].filter(Boolean).join('\n')}><i style={{ background: tone(e.type) }} /><span className="two"><b>{a?.name ?? e.payload.agentLabel ?? 'Sessão'} <span>{EVENT_LABEL[e.type].toLowerCase()}</span></b><small>{e.payload.tool && text !== e.payload.tool ? `${e.payload.tool}: ${text}` : text || 'Sem detalhes'}</small></span><time>{clock(e.timestamp)}</time></button>
+  return <button className="event" onClick={() => a && openAgent(a.id)} disabled={!a} title={[EVENT_LABEL[e.type], text, e.payload.detail, `Origem: ${SOURCE[e.source] ?? e.source}`, stamp(e.timestamp)].filter(Boolean).join('\n')}><i style={{ background: tone(e.type) }} /><span className="two"><b>{a?.name ?? e.payload.agentLabel ?? 'Sessão'} <span>{EVENT_LABEL[e.type].toLowerCase()}</span></b><small>{e.payload.tool && text !== toolLabel(e.payload.tool) ? `${toolLabel(e.payload.tool)}: ${text}` : text || 'Sem detalhes'}</small></span><time>{clock(e.timestamp)}</time></button>
 }
 function Live() {
   const feed = useAtlas(s => s.feed), [frozen, setFrozen] = useState<ActivityEvent[] | null>(null), list = frozen ?? feed

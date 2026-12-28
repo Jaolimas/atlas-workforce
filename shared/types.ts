@@ -1,3 +1,6 @@
+import type { NeedsReport } from './company'
+export type * from './company'
+
 /** Modelos de domínio do ATLAS. Dados persistentes; o estado de renderização vive só em src/engine. */
 
 export const LIMITS = { sessions: 3, departments: 10, agentsPerDepartment: 10 } as const
@@ -48,7 +51,7 @@ export type AgentModel = 'haiku' | 'sonnet' | 'opus'
 export const AGENT_MODELS: AgentModel[] = ['haiku', 'sonnet', 'opus']
 /** Trabalho do agente de roteamento de modelos, que roda em segundo plano durante a criação. */
 export interface Routing { status: 'running' | 'done' | 'error'; reasons: Record<string, string>; avoid: string[]; savings: string[]; error: string | null }
-export interface InterviewQuestion { id: string; text: string; hint: string | null; options: string[]; multi: boolean }
+export interface InterviewQuestion { id: string; text: string; hint: string | null; options: string[]; multi: boolean; /** A resposta é um arquivo, como um currículo. */ document?: boolean }
 export interface InterviewStep { title: string; summary: string | null; questions: InterviewQuestion[]; answers: Record<string, string> | null }
 export interface Interview { steps: InterviewStep[]; maxSteps: number }
 export interface DepartmentDraft { name: string; basis: string; agentKeys: string[]; managerKey: string | null; managerBasis: ManagerBasis | null }
@@ -63,6 +66,7 @@ export interface CompanyProposal {
   analyzed: { label: string; detail: string }[]
   warnings: string[]
   routing?: Routing
+  needs?: NeedsReport
   /** Por qual agente começar, na ordem. */
   order?: { agent: string; reason: string }[]
 }
@@ -84,8 +88,8 @@ export type TaskStatus = 'running' | 'completed' | 'failed' | 'interrupted'
 export interface Task { id: string; sessionId: string; agentId: string; title: string; status: TaskStatus; startedAt: number; endedAt: number | null; result: string | null }
 export type ApprovalStatus = 'pending' | 'resolved' | 'expired' | 'approved' | 'denied'
 /** O pedido inteiro, como o agente o fez. Existe só enquanto o Claude espera a resposta. */
-export interface ApprovalRequest { tool: string; cwd: string | null; fields: { key: string; label: string; value: string }[]; note: string | null; truncated: boolean }
-export type ApprovalDecision = 'approve' | 'deny' | 'release'
+export interface ApprovalRequest { tool: string; cwd: string | null; fields: { key: string; label: string; value: string }[]; note: string | null; truncated: boolean; /** Pedido feito dentro do ATLAS: não há outra janela para responder. */ inside?: boolean; /** O que "sempre permitir" libera. */ always?: { key: string; label: string } }
+export type ApprovalDecision = 'approve' | 'deny' | 'release' | 'always'
 export interface Approval { id: string; sessionId: string; agentId: string | null; title: string; description: string; context: string; status: ApprovalStatus; createdAt: number; resolvedAt: number | null; request?: ApprovalRequest }
 
 export interface AgentMemory { available: boolean; path: string | null; content: string; updatedAt: number | null; reason: string | null }

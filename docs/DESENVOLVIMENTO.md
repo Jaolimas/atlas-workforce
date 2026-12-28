@@ -26,4 +26,4 @@ Acrescente uma migração ao fim da lista em `core/db.ts`. Nunca altere uma já 
 1. Aumente `version` em `package.json` e rode `npm run dist`.
 2. Crie no GitHub uma versão `vX.Y.Z` com o arquivo `ATLAS-Setup-X.Y.Z.exe`. Rascunhos e pré-lançamentos são ignorados pelo botão de atualização.
 
-`npm run e2e:conta` testa login, entrevista, aprovações e chat com a sua conta real do Claude e gasta um pouco do plano.
+`npm run e2e:conta` testa login, entrevista, aprovações, trabalho, conexões e rotinas com a sua conta real do Claude e gasta um pouco do plano.

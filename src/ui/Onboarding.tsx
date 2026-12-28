@@ -4,13 +4,14 @@ import { AGENT_MODELS, LIMITS, OFFICE_STYLES, STYLE_LABEL, type AgentDraft, type
 import { api, message } from '../api'
 import { attempt, openSession, removeSession, toast, useAtlas } from '../store'
 import { Conversation } from './Chat'
+import { NeedsStep } from './Connections'
 import { ago, plural } from './format'
 import { Interview } from './Interview'
 import { Loading } from './kit'
 import { regroup, type Dept } from './regroup'
 
-type Step = 'origin' | 'interview' | 'chat' | 'name' | 'agents' | 'departments' | 'style'
-const STEPS: Step[] = ['name', 'agents', 'departments', 'style']
+type Step = 'origin' | 'interview' | 'chat' | 'name' | 'agents' | 'departments' | 'connect' | 'style'
+const BASE: Step[] = ['name', 'agents', 'departments', 'style'], FRESH: Step[] = ['name', 'agents', 'departments', 'connect', 'style']
 const ABOUT: Record<OfficeStyle, string> = { startup: 'Concreto, trilhos de luz e sinuca no meio de tudo.', minimalista: 'Madeira clara, paredes brancas e muito respiro.', empresarial: 'Painéis de nogueira, couro e salas reservadas.', rural: 'Tijolo aparente, vigas de madeira e lampiões.' }
 
 export function Onboarding({ draftId }: { draftId: string }) {
@@ -20,7 +21,7 @@ export function Onboarding({ draftId }: { draftId: string }) {
   const accept = (x: CompanyProposal | null | undefined, next: Step = 'name') => { if (!x) return; setP(x); if (next === 'name') setModels({}); setName(n => (next === 'departments' ? n : x.name)); setDepts(x.departments.map(d => ({ ...d, agentKeys: [...d.agentKeys] }))); setStep(next) }
   useEffect(() => { void api.proposal(draftId).then(x => x && accept(x)); return api.on('proposal', e => { if (e.draftId === draftId) setP(cur => (cur ? e.proposal : cur)) }) }, [draftId]) // eslint-disable-line
   const run = async (label: string, fn: () => Promise<CompanyProposal | null>, next?: Step) => { setBusy(label); setError(null); try { accept(await fn(), next) } catch (e) { setError(message(e)) } setBusy(null) }
-  const problems = check(depts, name), at = STEPS.indexOf(step)
+  const STEPS = p?.runtime === 'claude' && !p.projectPath && p.needs ? FRESH : BASE, problems = check(depts, name), at = STEPS.indexOf(step)
   const create = async () => {
     if (!p || !style) return
     setBusy(p.routing?.status === 'running' ? 'Terminando de escolher os modelos e construindo o prédio' : 'Construindo o prédio'); setError(null)
@@ -39,6 +40,7 @@ export function Onboarding({ draftId }: { draftId: string }) {
         : step === 'name' ? <div className="ask"><h1>Qual é o nome da empresa?</h1><input className="big" value={name} maxLength={80} autoFocus onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && name.trim()) setStep('agents') }} aria-label="Nome da empresa" />{p.description && <p className="quiet">{p.description}</p>}</div>
         : step === 'agents' ? <AgentsStep p={p} rescan={p.projectPath ? () => run('Relendo o projeto', () => api.rescanProject(draftId, !user).then(x => { setUser(!user); return x }), 'agents') : null} user={user} models={models} setModel={(k, m) => setModels(x => ({ ...x, [k]: m }))} retry={() => void attempt(() => api.routeModels(draftId))} />
         : step === 'departments' ? <DeptStep p={p} depts={depts} setDepts={setDepts} agents={agents} suggest={claude?.configured && p.agents.length > 1 ? () => void run('O Claude está organizando os departamentos', () => api.suggestDepartments(draftId), 'departments') : null} />
+        : step === 'connect' ? <NeedsStep draftId={draftId} p={p} />
         : <div className="ask wide"><h1>Qual é a cara do escritório?</h1><p>São três plantas por estilo, que se alternam pelos andares.</p><div className="styles" role="radiogroup" aria-label="Estilo do escritório">{OFFICE_STYLES.map(s => <StyleCard key={s} style={s} on={style === s} pick={() => setStyle(s)} />)}</div>{p.routing && p.routing.status !== 'done' && <RoutingNote p={p} retry={() => void attempt(() => api.routeModels(draftId))} />}</div>}
       {error && <p className="err" role="alert">{error}</p>}
     </div>

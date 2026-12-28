@@ -1,14 +1,18 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { assignSeeds } from '../shared/appearance'
 import type { ActivityEvent, EventQuery, LiveUpdate } from '../shared/events'
-import type { Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, Snapshot } from '../shared/types'
+import type { Autonomy, Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, Snapshot, WorkItem } from '../shared/types'
 import { LIMITS, officeModelFor } from '../shared/types'
+import { storeDocument } from './company/documents'
+import { WorkLog } from './company/work'
 import { UserError } from './errors'
 import { log, redact } from './logger'
+import { ensureMemory } from './memory'
 import { provisionProject } from './provision'
 import { Repository, type SessionRow } from './repository'
-import { discoverProject, readMemory } from './runtimes/claudeProject'
+import { discoverProject, MAIN_KEY, readMemory } from './runtimes/claudeProject'
 import { ClaudeRuntime, setHooks } from './runtimes/claudeRuntime'
 import { DemoRuntime, GenericRuntime, demoProposal } from './runtimes/demo'
 import { IngestServer, type ExternalEvent } from './runtimes/ingestServer'
@@ -20,7 +24,7 @@ export { UserError }
 /** O que a interface pode ajustar numa proposta. Agentes, caminhos e ferramentas vêm sempre do processo principal. */
 export interface ProposalEdit { name: string; description: string; style: OfficeStyle; departments: { name: string; managerKey: string | null; agentKeys: string[] }[]; models?: Record<string, AgentModel> }
 
-interface Live { row: SessionRow; agents: Agent[]; byKey: Map<string, Agent>; tracker: StateTracker; runtime: AgentRuntime; link: LinkStatus; queue: ActivityEvent[]; dirty: Map<string, AgentStatus>; held: Map<string, { request: ApprovalRequest; reply: (d: Decision | null) => void }>; touched: boolean }
+interface Live { row: SessionRow; agents: Agent[]; byKey: Map<string, Agent>; tracker: StateTracker; runtime: AgentRuntime; link: LinkStatus; queue: ActivityEvent[]; dirty: Map<string, AgentStatus>; held: Map<string, { request: ApprovalRequest; reply: (d: Decision | null) => void }>; touched: boolean; work: WorkLog }
 
 const STALE_AFTER = 30 * 60_000
 const DEFAULT_PORT = 47821
@@ -32,11 +36,12 @@ export class AtlasService {
   private timers: NodeJS.Timeout[] = []
   onUpdate: (u: LiveUpdate) => void = () => {}
   onSessions: () => void = () => {}
+  onWork: (sessionId: string, item: WorkItem) => void = () => {}
 
   constructor(readonly repo: Repository, private opts: { demoSpeed?: number } = {}) {
     this.server = new IngestServer({
       sessions: () => [...this.live.values()].map(l => ({ id: l.row.id, token: l.row.token })),
-      hook: (id, body, closed) => { const rt = this.live.get(id)?.runtime; return rt instanceof ClaudeRuntime ? rt.hook(body, closed) : null },
+      hook: (id, body, closed) => { const l = this.live.get(id); if (!(l?.runtime instanceof ClaudeRuntime)) return null; l.work.hook(body, MAIN_KEY); return l.runtime.hook(body, closed) },
       events: (id, list) => this.ingest(id, 'externo', list.map((e: ExternalEvent) => ({ ...e, timestamp: e.timestamp ?? Date.now() }))),
     })
   }
@@ -87,7 +92,7 @@ export class AtlasService {
     }
     this.proposals.delete(id)
     this.repo.setSetting(`hooks:${id}`, null)
-    this.repo.setSetting(`interview:${id}`, null)
+    for (const k of ['interview', 'conexoes', 'autonomia', 'regras', 'rotinas', 'conversa', 'execucoes', 'autores', 'documentos', 'necessidades']) this.repo.setSetting(`${k}:${id}`, null)
     this.repo.removeSession(id)
     if (this.repo.prefs().activeSessionId === id) this.setPrefs({ activeSessionId: null })
     this.onSessions()
@@ -163,6 +168,9 @@ export class AtlasService {
     this.proposals.delete(id)
     this.repo.setSetting(`interview:${id}`, null)
     this.open({ ...draft, status: 'active', runtime: base.runtime, projectPath })
+    if (base.needs?.status === 'done') this.repo.setSetting(`necessidades:${id}`, base.needs)
+    if (projectPath) for (const d of this.repo.setting<{ name: string; path: string }[]>(`documentos:${id}`) ?? []) try { storeDocument(join(projectPath, 'documentos'), d.path) } catch (e) { log('warn', 'Documento da entrevista não copiado', e) }
+    this.repo.setSetting(`documentos:${id}`, null)
     this.setPrefs({ activeSessionId: id })
     this.onSessions()
     return this.snapshot(id)
@@ -175,19 +183,21 @@ export class AtlasService {
   private open(row: SessionRow) {
     this.repo.closeDangling(row.id, Date.now())
     this.repo.db.prepare('DELETE FROM events WHERE session_id = ? AND ts < ?').run(row.id, Date.now() - 180 * 86_400_000)
-    const agents = this.repo.agents(row.id), last = this.repo.lastEventAt(row.id), tracker = new StateTracker()
+    const stored = this.repo.agents(row.id), agents = row.runtime === 'claude' && row.projectPath && existsSync(row.projectPath) ? ensureMemory(row.projectPath, stored) : stored, last = this.repo.lastEventAt(row.id), tracker = new StateTracker()
     for (const a of agents) tracker.register(a.id, 'disconnected', last.get(a.id) ?? null)
     const l: Live = {
       row, agents, byKey: new Map(agents.map(a => [a.key, a])), tracker, runtime: this.makeRuntime(row.runtime), queue: [], dirty: new Map(), held: new Map(), touched: false,
+      work: new WorkLog(row.projectPath, i => this.onWork(row.id, i), (path, key) => this.authored(row.id, path, key)),
       link: { state: 'disconnected', detail: 'Conectando…', hooks: false, lastEventAt: Math.max(0, ...last.values()) || null },
     }
     this.live.set(row.id, l)
     if (this.hooksOn(row.id)) try { this.writeHooks(row.id, true) } catch (e) { log('warn', 'Hooks não reativados', e) }
+    if (l.runtime instanceof ClaudeRuntime) l.runtime.known(this.repo.setting<string[]>(`execucoes:${row.id}`) ?? [])
     void l.runtime.start({
       sessionId: row.id, projectPath: row.projectPath, agentKeys: agents.map(a => a.key),
       emit: (source, events) => { if (this.live.get(row.id) === l) this.ingest(row.id, source, events) },
       hold: (aid, request, reply) => { l.held.set(aid, { request, reply }); l.touched = true },
-      drop: aid => { if (l.held.delete(aid)) { l.touched = true; if (this.live.get(row.id) === l && row.runtime === 'claude' && Date.now() - (this.repo.approval(row.id, aid)?.createdAt ?? 0) < 3_500_000) this.settle(l, aid, 'encerrada no Claude Code') } },
+      drop: aid => { if (l.held.delete(aid)) { l.touched = true; if (this.live.get(row.id) === l && row.runtime === 'claude' && Date.now() - (this.repo.approval(row.id, aid)?.createdAt ?? 0) < 3_500_000) this.settle(l, aid, 'encerrada antes da resposta') } },
       link: s => {
         if (this.live.get(row.id) !== l || (l.link.state === s.state && l.link.detail === s.detail)) return
         const was = l.link.state
@@ -260,12 +270,34 @@ export class AtlasService {
   decide(id: string, approvalId: string, decision: ApprovalDecision, note = '') {
     const l = this.need(id), h = l.held.get(approvalId)
     if (!h) throw new UserError('Este pedido já foi respondido ou encerrado.')
-    if (decision === 'approve' && h.request.truncated) throw new UserError('Este pedido é grande demais para ser mostrado inteiro. Responda no Claude Code.')
+    if (decision === 'always' && !h.request.always) throw new UserError('Este pedido precisa ser respondido a cada vez.')
+    if (decision === 'release' && h.request.inside) throw new UserError('Este pedido só pode ser respondido aqui.')
+    if ((decision === 'approve' || decision === 'always') && h.request.truncated) throw new UserError('Este pedido é grande demais para ser mostrado inteiro. Responda no Claude Code.')
     l.held.delete(approvalId); l.touched = true
     if (decision === 'release') { h.reply(null); return }
-    this.settle(l, approvalId, decision === 'approve' ? 'aprovada por você no ATLAS' : 'recusada por você no ATLAS', decision === 'approve' ? 'approved' : 'denied')
-    h.reply({ allow: decision === 'approve', note: note.trim() })
+    const allow = decision !== 'deny'
+    if (decision === 'always') this.addRule(id, h.request.always!)
+    this.settle(l, approvalId, allow ? 'aprovada por você no ATLAS' : 'recusada por você no ATLAS', allow ? 'approved' : 'denied')
+    h.reply({ allow, note: note.trim() })
   }
+
+  // Comando pela aba do Claude ------------------------------------------------------------------
+  /** O que o condutor da empresa precisa de uma sessão aberta do Claude Code. */
+  company(id: string) {
+    const l = this.need(id)
+    if (!(l.runtime instanceof ClaudeRuntime) || !l.row.projectPath || !existsSync(l.row.projectPath)) return null
+    return { root: l.row.projectPath, runtime: l.runtime, work: l.work, agents: l.agents }
+  }
+  work(id: string) { return this.need(id).work.list() }
+  projectPath(id: string) { const p = this.need(id).row.projectPath; if (!p || !existsSync(p)) throw new UserError('Esta empresa não tem uma pasta de projeto neste computador.'); return p }
+  authors(id: string) { return this.repo.setting<Record<string, string>>(`autores:${id}`) ?? {} }
+  private authored(id: string, path: string, key: string) { const all = this.authors(id); delete all[path]; all[path] = key; this.repo.setSetting(`autores:${id}`, Object.fromEntries(Object.entries(all).slice(-1000))) }
+  autonomy(id: string): Autonomy { return this.repo.setting<Autonomy>(`autonomia:${id}`) ?? 'ask' }
+  setAutonomy(id: string, a: Autonomy) { this.need(id); this.repo.setSetting(`autonomia:${id}`, a) }
+  rules(id: string) { return this.repo.setting<{ key: string; label: string }[]>(`regras:${id}`) ?? [] }
+  private addRule(id: string, r: { key: string; label: string }) { this.repo.setSetting(`regras:${id}`, [...this.rules(id).filter(x => x.key !== r.key), r].slice(-200)) }
+  forgetRules(id: string) { this.need(id); this.repo.setSetting(`regras:${id}`, null) }
+  ranHere(id: string, run: string) { const l = this.need(id); if (l.runtime instanceof ClaudeRuntime) l.runtime.known([run]); const all = this.repo.setting<string[]>(`execucoes:${id}`) ?? []; if (!all.includes(run)) this.repo.setSetting(`execucoes:${id}`, [...all, run].slice(-200)) }
 
   // Consultas ----------------------------------------------------------------------------------
   private need(id: string) { const l = this.live.get(id); if (!l) throw new UserError('Sessão não encontrada ou ainda em configuração.'); return l }

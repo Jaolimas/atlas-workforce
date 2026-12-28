@@ -6,7 +6,8 @@ import { DEFAULT_PREFS } from '../shared/types'
 import { api, message } from './api'
 import type { Diagnostics, ViewMode } from './engine/engine'
 
-export type Section = 'overview' | 'company' | 'departments' | 'agents' | 'approvals' | 'activity' | 'history' | 'sessions'
+export type Section = 'overview' | 'company' | 'departments' | 'agents' | 'approvals' | 'work' | 'connections' | 'routines' | 'activity' | 'history' | 'sessions'
+export type WorkTab = 'now' | 'docs' | 'web'
 export interface Toast { id: number; text: string; tone: 'error' | 'info' }
 
 export interface State {
@@ -15,11 +16,11 @@ export interface State {
   loading: boolean; snap: Snapshot | null
   agents: Map<string, Agent>; status: Record<string, AgentStatus>; metrics: Metrics | null; approvals: Approval[]; feed: ActivityEvent[]
   mode: ViewMode; floorId: string | null; section: Section | null; agentId: string | null; chat: boolean; settings: boolean
-  draftId: string | null; camera: { moved: boolean; following: string | null }; diag: Diagnostics | null; toasts: Toast[]
+  workTab: WorkTab; draftId: string | null; camera: { moved: boolean; following: string | null }; diag: Diagnostics | null; toasts: Toast[]
 }
 export const useAtlas = create<State>()(() => ({
   ready: false, fatal: null, sessions: [], prefs: DEFAULT_PREFS, claude: null, version: '', updater: { state: 'idle' }, loading: false, snap: null, agents: new Map(), status: {}, metrics: null, approvals: [], feed: [],
-  mode: 'building', floorId: null, section: null, agentId: null, chat: false, settings: false, draftId: null, camera: { moved: false, following: null }, diag: null, toasts: [],
+  mode: 'building', floorId: null, section: null, agentId: null, chat: false, settings: false, workTab: 'now', draftId: null, camera: { moved: false, following: null }, diag: null, toasts: [],
 }))
 const set = useAtlas.setState, get = useAtlas.getState
 
@@ -73,7 +74,8 @@ export async function removeSession(id: string) {
 }
 export const setPrefs = (p: Partial<Preferences>) => attempt(async () => set({ prefs: await api.setPrefs(p) }))
 
-export function toggleSection(section: Section) { set(s => ({ section: s.section === section ? null : section })) }
+/** Em janelas estreitas só cabe um painel: abrir uma seção fecha o chat ou o agente que está na frente. */
+export function toggleSection(section: Section) { set(s => (innerWidth <= 1240 && (s.chat || s.agentId) ? { section, chat: false, agentId: null } : { section: s.section === section ? null : section })) }
 export function goFloor(id: string) { set({ mode: 'floor', floorId: id }) }
 export function stepFloor(d: number) { const { snap, floorId, mode } = get(); if (!snap) return; const i = snap.departments.findIndex(x => x.id === floorId), next = snap.departments[mode === 'floor' ? i + d : i]; if (next) goFloor(next.id) }
 /** Abre o agente e, se preciso, leva a câmera ao andar dele. */

@@ -5,7 +5,7 @@ import type { ApprovalRequest } from '../shared/types'
 /** Caracteres invisíveis ou que invertem o texto poderiam esconder parte de um comando: aparecem como código. */
 export const reveal = (s: string) => s.replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu, c => `[U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`)
 export const MAX_REQUEST = 200_000
-const LABEL: Record<string, string> = { command: 'Comando', description: 'Finalidade informada pelo agente', file_path: 'Arquivo', notebook_path: 'Arquivo', content: 'Conteúdo completo', old_string: 'Trecho atual', new_string: 'Trecho novo', replace_all: 'Trocar todas as ocorrências', url: 'Endereço', prompt: 'Instrução', query: 'Busca', pattern: 'Padrão', path: 'Pasta', timeout: 'Tempo limite (ms)', run_in_background: 'Em segundo plano' }
+const LABEL: Record<string, string> = { command: 'Comando', description: 'Finalidade informada pelo agente', file_path: 'Arquivo', notebook_path: 'Arquivo', content: 'Conteúdo completo', old_string: 'Trecho atual', new_string: 'Trecho novo', replace_all: 'Trocar todas as ocorrências', url: 'Endereço', prompt: 'Instrução', query: 'Busca', pattern: 'Padrão', path: 'Pasta', timeout: 'Tempo limite (ms)', run_in_background: 'Em segundo plano', pagina: 'Página aberta', alvo: 'Onde', elemento: 'Número do elemento', texto: 'Texto a escrever', titulo: 'Nome', horario: 'Todo dia às', pedido: 'O que será feito' }
 const FIRST = ['command', 'file_path', 'notebook_path', 'url', 'query', 'old_string', 'new_string', 'content', 'description']
 
 /** Estes pedidos esperam uma resposta escrita ou uma escolha, não um sim ou não. */

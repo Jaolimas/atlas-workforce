@@ -2,6 +2,7 @@ import { Crosshair, History as HistoryIcon, Lock, MapPin, X } from 'lucide-react
 import { useEffect, useMemo, useState } from 'react'
 import { EVENT_LABEL, type ActivityEvent } from '../../shared/events'
 import type { AgentMemory, Task, TaskStatus } from '../../shared/types'
+import { toolLabel } from '../../shared/tools'
 import { api, message } from '../api'
 import { openAgent, useAtlas } from '../store'
 import { ago, clock, stamp, summary, tone } from './format'
@@ -18,7 +19,7 @@ export function AgentDrawer({ id }: { id: string }) {
   const dept = snap.departments.find(d => d.id === a.departmentId), manager = snap.agents.find(x => x.id === dept?.managerId)
   return <aside className="drawer glass" aria-label={`Agente ${a.name}`}>
     <header className="agent-head"><Avatar seed={a.appearanceSeed} size={76} body /><div><h2>{a.name}</h2><p>{a.role}</p><p className="quiet">{dept?.name}, andar {dept?.floor}</p>{st && <StateTag state={st.state} />}</div><button className="icon" onClick={() => openAgent(null)} aria-label="Fechar" title="Fechar (Esc)"><X /></button></header>
-    <div className="now">{st?.task ? <><small>Tarefa atual</small><p>{st.task}</p></> : <p className="quiet">Sem tarefa neste momento.</p>}<span className="mono">{st?.tool && `${st.tool} · `}{st ? `há ${ago(st.since)}` : ''}</span></div>
+    <div className="now">{st?.task ? <><small>Tarefa atual</small><p>{st.task}</p></> : <p className="quiet">Sem tarefa neste momento.</p>}<span className="mono">{st?.tool && `${toolLabel(st.tool)} · `}{st ? `há ${ago(st.since)}` : ''}</span></div>
     <div className="actions"><button className="btn" aria-pressed={following} onClick={() => { openAgent(id, true); getEngine()?.followAgent(following ? null : id) }}><Crosshair />{following ? 'Parar de seguir' : 'Seguir'}</button><button className="btn" onClick={() => openAgent(id, true)}><MapPin />Ver no andar</button><button className="btn" onClick={() => showAgentHistory(a)}><HistoryIcon />Histórico</button></div>
     <div className="tabs" role="tablist">{TABS.map(t => <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>{t}</button>)}</div>
     <div className="scroll" role="tabpanel">

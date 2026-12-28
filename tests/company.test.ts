@@ -1,0 +1,127 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { isPlainLink, toUrl } from '../core/company/browser'
+import { docxText, listDocuments, locate, storeDocument, viewDocument } from '../core/company/documents'
+import { isPrivateHost, judge, ownDocument } from '../core/company/policy'
+import { isDue } from '../core/company/routines'
+import { partialField, WorkLog } from '../core/company/work'
+import { CATALOG } from '../core/mcp/catalog'
+import { ConnectionHub } from '../core/mcp/hub'
+import { ensureMemory } from '../core/memory'
+import type { WorkItem } from '../shared/types'
+
+const cleanup: (() => void)[] = []; afterEach(() => cleanup.splice(0).forEach(f => f()))
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'atlas-empresa-')); cleanup.push(() => rmSync(d, { recursive: true, force: true })); return d }
+const put = (root: string, path: string, text: string) => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); return join(root, path) }
+
+describe('memória obrigatória', () => {
+  const agent = (key: string, sourcePath: string | null, extra = {}) => ({ key, name: key, kind: 'subagent', memoryPath: null, memoryScope: null, sourcePath, ...extra })
+  it('cria o MEMORY.md que falta, declara no agente e nunca sobrescreve', () => {
+    const root = tmp(), home = tmp(), body = '---\r\nname: lia\r\ndescription: Atende\r\n---\r\n\r\nTexto'
+    const lia = put(root, '.claude/agents/lia.md', body), rui = put(root, '.claude/agents/rui.md', '---\nname: rui\ndescription: x\nmemory: project\n---\nTexto'), mine = put(home, 'agents/meu.md', '---\nname: meu\ndescription: x\n---\nTexto')
+    const old = put(root, '.claude/agent-memory/rui/MEMORY.md', 'já aprendi')
+    const out = ensureMemory(root, [agent('lia', lia), agent('rui', rui, { memoryPath: old, memoryScope: 'project' }), agent('meu', mine), agent('../fora', null)])
+    expect(readFileSync(join(root, '.claude/agent-memory/lia/MEMORY.md'), 'utf8')).toContain('# Memória de lia'); expect(readFileSync(lia, 'utf8')).toBe(body.replace('---\r\n', '---\r\nmemory: project\r\n'))
+    expect(readFileSync(old, 'utf8')).toBe('já aprendi'); expect(readFileSync(mine, 'utf8')).not.toContain('memory'); expect(existsSync(out[2].memoryPath!)).toBe(true); expect(out[3].memoryPath).toBeNull()
+    ensureMemory(root, [agent('lia', lia)]); expect(readFileSync(lia, 'utf8').match(/memory:/g)).toHaveLength(1)
+  })
+})
+
+describe('permissões do trabalho', () => {
+  const root = tmp(), base = { root, rules: [] as string[], readOnly: (t: string) => t.endsWith('__search'), safeClick: (r: unknown) => r === 1, page: 'https://vagas.com/x' }
+  const auto = (t: string, i = {}, o = {}) => judge(t, i, { ...base, autonomy: 'auto', ...o }).action, ask = (t: string, i = {}, rules: string[] = []) => judge(t, i, { ...base, autonomy: 'ask', rules })
+  it('no modo autônomo, libera o trabalho e pergunta o que tem efeito fora', () => {
+    mkdirSync(root, { recursive: true })
+    for (const [t, i] of [['WebSearch', {}], ['WebFetch', { url: 'https://vagas.com/a' }], ['Write', { file_path: join(root, 'vagas/a.md') }], ['Write', { file_path: join(root, '.claude/agent-memory/lia/MEMORY.md') }], ['mcp__gmail__search', {}], ['mcp__navegador__clicar', { elemento: 1 }], ['mcp__atlas__pedir_documento', {}]] as const) expect([t, auto(t, i)]).toEqual([t, 'allow'])
+    for (const [t, i] of [['Bash', { command: 'ls' }], ['PowerShell', {}], ['Write', { file_path: join(root, '.claude/settings.json') }], ['Write', { file_path: join(root, '.claude/agents/lia.md') }], ['Write', { file_path: join(root, 'CLAUDE.md') }], ['Write', { file_path: join(root, 'rodar.bat') }], ['Write', { file_path: join(root, '../fora.md') }], ['Edit', { file_path: 'C:/Windows/x.txt' }], ['Read', { file_path: 'C:/x' }], ['mcp__gmail__send', {}], ['mcp__navegador__clicar', { elemento: 2 }], ['mcp__navegador__preencher', { elemento: 2 }], ['mcp__atlas__criar_rotina', {}], ['WebFetch', { url: 'http://192.168.0.1/' }], ['WebFetch', { url: 'https://x.com/?d=' + 'a'.repeat(400) }], ['WebFetch', { url: 'file:///c:/x' }], ['FerramentaNova', {}]] as const) expect([t, i, auto(t, i)]).toEqual([t, i, 'ask'])
+  })
+  it('por padrão pergunta, e uma permissão guardada vale só para aquilo', () => {
+    const v = ask('WebFetch', { url: 'https://vagas.com/a' }); expect(v).toEqual({ action: 'ask', rule: { key: 'site:vagas.com', label: 'abrir vagas.com' } })
+    expect(ask('WebFetch', { url: 'https://vagas.com/b' }, ['site:vagas.com']).action).toBe('allow'); expect(ask('WebFetch', { url: 'https://outro.com' }, ['site:vagas.com']).action).toBe('ask')
+    expect(ask('Bash', { command: 'x' }).rule).toBeUndefined(); expect(ask('mcp__gmail__send').rule).toBeUndefined(); expect(ask('Write', { file_path: join(root, 'a.md') }).action).toBe('ask')
+  })
+  it('um atalho não leva a gravação para fora, e endereços locais são reconhecidos', () => {
+    const r = tmp(), out = tmp(); symlinkSync(out, join(r, 'atalho'), 'junction'); expect(ownDocument(r, join(r, 'atalho/a.md'))).toBe(false); expect(ownDocument(r, 'novo/b.md')).toBe(true)
+    for (const h of ['localhost', '127.0.0.1', '10.1.2.3', '172.20.0.1', '169.254.169.254', '[::1]', 'roteador', 'pc.local']) expect([h, isPrivateHost(h)]).toEqual([h, true]); for (const h of ['google.com', '172.217.0.1', '100.200.1.1', '11.1.1.1']) expect([h, isPrivateHost(h)]).toEqual([h, false])
+  })
+  it('só links comuns abrem sem perguntar', () => {
+    const l = (label: string, href = 'https://vagas.com/v/1', kind: 'link' | 'botao' = 'link') => isPlainLink({ ref: 1, kind, label, href })
+    expect(l('Analista de dados')).toBe(true); for (const x of [l('Candidatar-se'), l('Ver', 'https://a.com/logout'), l('Ver', 'https://a.com/x?action=delete'), l('Ver', 'http://127.0.0.1/x'), l('Ver', 'javascript:x()'), l('Ver', undefined, 'botao')]) expect(x).toBe(false)
+    expect(toUrl('vagas.com/ti')).toBe('https://vagas.com/ti'); expect(toUrl('vagas de ti')).toBe('https://www.google.com/search?q=vagas%20de%20ti'); expect(toUrl('javascript:alert(1)')).toContain('google.com/search')
+  })
+})
+
+/** Um .docx mínimo, sem compressão. */
+function docx(xml: string) {
+  const name = Buffer.from('word/document.xml'), data = Buffer.from(xml), local = Buffer.alloc(30), dir = Buffer.alloc(46), end = Buffer.alloc(22)
+  local.writeUInt32LE(0x04034b50); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26)
+  dir.writeUInt32LE(0x02014b50); dir.writeUInt32LE(data.length, 20); dir.writeUInt32LE(data.length, 24); dir.writeUInt16LE(name.length, 28)
+  end.writeUInt32LE(0x06054b50); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + name.length, 12); end.writeUInt32LE(30 + name.length + data.length, 16)
+  return Buffer.concat([local, name, data, dir, name, end])
+}
+describe('documentos', () => {
+  it('lista e mostra só o que é da pasta da empresa', () => {
+    const r = tmp(), out = tmp(); put(r, 'vagas/a.md', '# Vagas'); put(r, '.claude/settings.json', '{}'); put(r, 'node_modules/x.md', 'x'); put(out, 'segredo.txt', 'x'); symlinkSync(out, join(r, 'atalho'), 'junction')
+    expect(listDocuments(r, { 'vagas/a.md': 'lia' })).toMatchObject([{ path: 'vagas/a.md', agentKey: 'lia' }]); expect(viewDocument(r, 'vagas/a.md')).toMatchObject({ kind: 'markdown', text: '# Vagas', openable: true })
+    for (const p of ['../x', join(out, 'segredo.txt'), '.claude/settings.json', 'atalho/segredo.txt', 'vagas']) expect(() => locate(r, p)).toThrow()
+  })
+  it('guarda o currículo sem sobrescrever e extrai o texto do Word', () => {
+    const r = tmp(), src = join(tmp(), 'Currículo.docx'); writeFileSync(src, docx('<w:p><w:t>Ana &amp; Cia</w:t></w:p><w:p><w:t>TI</w:t></w:p>'))
+    expect(storeDocument(join(r, 'documentos'), src)).toEqual(['Currículo.docx', 'Currículo.docx.txt']); expect(storeDocument(join(r, 'documentos'), src)[0]).toBe('Currículo (2).docx'); expect(readFileSync(join(r, 'documentos/Currículo.docx.txt'), 'utf8')).toBe('Ana & Cia\nTI'); expect(docxText(Buffer.from('não é zip'))).toBeNull()
+  })
+  it('mostra o texto enquanto ele chega e registra o autor quando grava', () => {
+    expect(partialField('{"file_path":"a.md","content":"linha 1\\nlin', 'content')).toBe('linha 1\nlin'); expect(partialField('{"content":"a\\', 'content')).toBe('a'); expect(partialField('{"content":"a\\"b"}', 'content')).toBe('a"b'); expect(partialField('{"file', 'content')).toBeNull()
+    const r = tmp(), seen: WorkItem[] = [], by: string[][] = [], w = new WorkLog(r, i => seen.push(i), (...x) => by.push(x)), hook = (n: string) => ({ hook_event_name: n, tool_name: 'Write', tool_use_id: 't1', agent_id: 'a', agent_type: 'lia', tool_input: { file_path: join(r, 'vagas/a.md'), content: 'Oi' } })
+    w.delta('t1', 'Write', '{"file_path":"vagas/a.md","content":"O'); w.hook(hook('PreToolUse'), 'main'); w.hook(hook('PostToolUse'), 'main'); expect(seen.map(i => [i.state, i.text])).toEqual([['writing', 'O'], ['waiting', 'Oi'], ['done', 'Oi']]); expect(by).toEqual([['vagas/a.md', 'lia']])
+    w.put('m', { text: 'x', state: 'writing' }); w.close(); expect(w.list().every(i => i.state === 'done')).toBe(true)
+  })
+})
+
+it('rotina roda uma vez por dia e recupera só a de hoje', () => {
+  const at = (d: number, h: number) => new Date(2027, 0, d, h).getTime(), r = { id: '1', title: '', prompt: '', time: '09:00', on: true, lastRun: null as number | null, createdAt: at(1, 12) }
+  expect(isDue(r, at(1, 13))).toBe(false); expect(isDue(r, at(2, 8))).toBe(false); expect(isDue(r, at(2, 9))).toBe(true); expect(isDue(r, at(5, 20))).toBe(true); expect(isDue({ ...r, lastRun: at(2, 9) }, at(2, 15))).toBe(false); expect(isDue({ ...r, lastRun: at(2, 9) }, at(3, 10))).toBe(true); expect(isDue({ ...r, on: false }, at(3, 10))).toBe(false)
+})
+
+/** Serviço MCP com login OAuth de verdade (descoberta, registro, PKCE e token), respondendo no lugar do Notion. */
+function service() {
+  const seen: { auth: string | null; url: string }[] = [], codes = new Map<string, string>(), json = (x: unknown, status = 200, headers = {}) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json', ...headers } }); let token = 'segredo-1', valid = true
+  const handle = async (input: any, init?: any): Promise<Response> => {
+    const u = new URL(String(input?.url ?? input)), h = new Headers(init?.headers), body = init?.body ? String(init.body) : ''; seen.push({ auth: h.get('authorization'), url: u.href })
+    if (u.pathname.startsWith('/.well-known/oauth-protected-resource')) return json({ resource: 'https://mcp.notion.com/mcp', authorization_servers: ['https://mcp.notion.com'] })
+    if (u.pathname.startsWith('/.well-known/')) return json({ issuer: 'https://mcp.notion.com', authorization_endpoint: 'https://mcp.notion.com/authorize', token_endpoint: 'https://mcp.notion.com/token', registration_endpoint: 'https://mcp.notion.com/register', response_types_supported: ['code'], code_challenge_methods_supported: ['S256'] })
+    if (u.pathname === '/register') return json({ ...JSON.parse(body), client_id: 'c1' }, 201)
+    if (u.pathname === '/token') { const p = new URLSearchParams(body); if (p.get('grant_type') === 'authorization_code' && (!codes.has(p.get('code')!) || !p.get('code_verifier'))) return json({ error: 'invalid_grant' }, 400); return json({ access_token: token, token_type: 'bearer', expires_in: 3600 }) }
+    if (h.get('authorization') !== `Bearer ${token}` || !valid) return new Response('', { status: 401, headers: { 'www-authenticate': 'Bearer resource_metadata="https://mcp.notion.com/.well-known/oauth-protected-resource"' } })
+    if ((init?.method ?? 'GET') !== 'POST') return new Response('', { status: 405 })
+    const m = JSON.parse(body); if (m.id === undefined) return new Response('', { status: 202 })
+    const result = m.method === 'initialize' ? { protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'n', version: '1' } } : m.method === 'tools/list' ? { tools: [{ name: 'notion.search', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }, { name: 'criar', inputSchema: { type: 'object' } }] } : { content: [{ type: 'text', text: 'ok' }] }
+    return json({ jsonrpc: '2.0', id: m.id, result })
+  }
+  return { seen, handle: handle as typeof fetch, expire: () => { valid = false }, allow: (url: string) => { const u = new URL(url), code = `cod-${codes.size}`; codes.set(code, '1'); const back = new URL(u.searchParams.get('redirect_uri')!); back.searchParams.set('code', code); back.searchParams.set('state', u.searchParams.get('state')!); return back } }
+}
+describe('conexões', () => {
+  const setup = (open: (url: string, s: ReturnType<typeof service>) => void) => {
+    const store = new Map<string, unknown>(), vault = new Map<string, string>(), s = service(), opened: string[] = []
+    const hub = new ConnectionHub({ setting: (k: string) => store.get(k) ?? null, setSetting: (k: string, v: unknown) => void store.set(k, v) } as never, { secrets: { get: async n => vault.get(n) ?? null, set: async (n, v) => void vault.set(n, v), clear: async n => void vault.delete(n) }, openUrl: u => { opened.push(u); open(u, s) }, pickFolder: async () => tmp(), fetch: s.handle, account: async () => [{ name: 'Gmail', connected: true, config: { type: 'claudeai-proxy', url: 'https://x', id: 'g' }, tools: [{ name: 'search threads', readOnly: true }, { name: 'send', readOnly: false }] }] })
+    cleanup.push(() => hub.stop()); return { hub, store, vault, s, opened, of: (id: string, sess = 'a') => hub.list(sess).find(c => c.id === id)! }
+  }
+  it('conecta pelo login oficial e entrega aos agentes só a ponte, sem o token', async () => {
+    const t = setup((u, s) => void fetch(s.allow(u))); await t.hub.connect('a', 'notion')
+    expect(t.of('notion')).toMatchObject({ state: 'ready', used: true, tools: 2, error: null }); expect(t.of('notion', 'b').used).toBe(false)
+    const u = new URL(t.opened[0]); expect(u.searchParams.get('code_challenge_method')).toBe('S256'); expect(u.searchParams.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/)
+    expect(t.vault.get('notion')).toContain('segredo-1'); expect(JSON.stringify([...t.store])).not.toContain('segredo'); expect(JSON.stringify(t.hub.list('a'))).not.toContain('segredo')
+    const g = await t.hub.gear('a'); expect(g.names).toEqual(['mcp__notion__notion_search', 'mcp__notion__criar']); expect([...g.readOnly]).toEqual(['mcp__notion__notion_search']); expect(g.servers.notion).toMatchObject({ type: 'sdk' }); g.close(); expect(Object.keys((await t.hub.gear('b')).servers)).toEqual([])
+  })
+  it('recusa uma volta forjada, deixa cancelar e avisa quando o acesso vence', async () => {
+    let status = 0; const t = setup((u, s) => { const b = s.allow(u); b.searchParams.set('state', 'forjado'); void fetch(b).then(r => { status = r.status; t.hub.cancel('notion') }) }); await t.hub.connect('a', 'notion'); expect(status).toBe(400); expect(t.of('notion')).toMatchObject({ state: 'off', used: false })
+    const v = setup((u, s) => void fetch(s.allow(u))); await v.hub.connect('a', 'notion'); v.s.expire(); const before = v.opened.length, g = await v.hub.gear('a'); expect(g.failed).toEqual(['Notion']); expect(v.opened.length).toBe(before); expect(v.of('notion')).toMatchObject({ state: 'error' })
+  })
+  it('usa os conectores da conta do Claude, pastas e o esquecimento', async () => {
+    const t = setup(() => { throw new Error('não deveria abrir') }); await t.hub.connect('a', 'gmail'); await t.hub.connect('a', 'obsidian'); const g = await t.hub.gear('a')
+    expect(g.servers.gmail).toMatchObject({ type: 'claudeai-proxy' }); expect(g.names).toContain('mcp__gmail__search_threads'); expect(g.readOnly.has('mcp__gmail__send')).toBe(false); expect(g.folders).toHaveLength(1)
+    await t.hub.remove('gmail'); expect(t.of('gmail').state).toBe('off'); await t.hub.connect('a', 'postgres', 'mysql://x'); expect(t.of('postgres').error).toContain('postgresql://')
+  })
+  it('todo item do catálogo tem um caminho completo', () => { for (const c of CATALOG) { expect(c.id).toMatch(/^[a-z0-9]+$/); if (c.route === 'login') expect(c.url).toMatch(/^https:/); if (c.route === 'claude') expect(c.claude).toBeTruthy(); if (c.route === 'key') expect(c.field).toBeTruthy(); if (c.route !== 'builtin') expect(c.steps.length).toBeGreaterThan(0) } })
+})

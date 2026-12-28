@@ -6,7 +6,7 @@ const api = Object.fromEntries(CHANNELS.map(c => [c, async (...args: unknown[]) 
   if (!r.ok) throw new Error(r.error)
   return r.value
 }]))
-const EVENTS = ['update', 'sessions', 'chat', 'proposal', 'loginUrl', 'claude', 'updater'] as const
+const EVENTS = ['update', 'sessions', 'chat', 'proposal', 'loginUrl', 'claude', 'updater', 'cards', 'work', 'browser', 'connections'] as const
 contextBridge.exposeInMainWorld('atlas', {
   ...api,
   on: <K extends keyof AtlasEvents>(name: K, fn: (v: AtlasEvents[K]) => void) => {

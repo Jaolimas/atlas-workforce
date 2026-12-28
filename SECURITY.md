@@ -1,9 +1,9 @@
 # Segurança
 
 ## Princípios
-- **Só responde ao que foi pedido.** Não existe canal para criar, editar ou excluir agentes, skills ou memórias de uma empresa pronta. A única ação sobre um agente é aprovar ou recusar um pedido que o Claude Code fez e ainda está esperando. Pedidos fora do contrato são recusados no processo principal, não só na interface.
+- **Só age quando você manda.** A empresa trabalha por uma ordem sua na aba do Claude ou por uma rotina que você aprovou. Não existe botão nem canal para editar agentes, skills ou memórias de uma empresa pronta, e um agente que tente mudar instruções ou permissões precisa da sua aprovação. Pedidos fora do contrato são recusados no processo principal, não só na interface.
 - **Interfaces oficiais.** O ATLAS não lê cookies, tokens nem dados do navegador.
-- **Dados locais.** Banco, registros e backups ficam no computador. Saem só o que vai à Anthropic (conversas, entrevista e dados consultados para responder) e a busca de versões no GitHub, que não envia dados seus.
+- **Dados locais.** Banco, registros e backups ficam no computador. Saem só o que vai à Anthropic (conversas, entrevista e dados usados no trabalho), o que os agentes fazem nas conexões e nos sites que você liberou, e a busca de versões no GitHub, que não envia dados seus.
 
 ## Proteções
 | Risco | Proteção |
@@ -11,6 +11,11 @@
 | Vazamento da chave da API | Cifrada pelo cofre do Windows (DPAPI) em `claude.key`; nunca volta à interface; a chave salva só é enviada a `https://api.anthropic.com` |
 | Aprovar sem ver | O pedido aparece inteiro, com caracteres invisíveis revelados; se não couber, não pode ser aprovado no ATLAS. Os botões travam por um instante quando a lista muda. O conteúdo fica só na memória |
 | Aprovação sem decisão | Fechar o ATLAS, perder a conexão ou não responder nunca aprova: a pergunta continua no Claude Code |
+| Agente fazendo mais do que devia | O processo principal julga cada ferramenta; na dúvida, pergunta. Mesmo no modo Autônomo, pedem aprovação: comandos, envios, botões e formulários de sites, arquivos executáveis, `.claude`, `CLAUDE.md` e tudo fora da pasta da empresa |
+| Página maliciosa dando ordens | O conteúdo de sites é tratado como dado. Campos de senha não são preenchidos por agentes, endereços longos e da rede local sempre perguntam |
+| Navegador embutido | Processo isolado, sem Node nem ponte com o ATLAS, sem downloads nem permissões, sem acesso à rede local, com sessão separada por empresa |
+| Vazamento de conexões | Tokens cifrados pelo DPAPI em `conexoes/`, fora da interface, do banco e dos registros; os agentes recebem as ferramentas, nunca o token. Login com PKCE e retorno só em `127.0.0.1`, com conferência de origem |
+| Banco alterado | PostgreSQL só em transações de leitura |
 | Atualização adulterada | Só versões publicadas no repositório do projeto, com SHA-256 conferido ao baixar e de novo ao instalar. Nada é baixado ou instalado sem clique |
 | Segredos em registros | Texto com cara de credencial é trocado por `[REDACTED]` antes de gravar |
 | Código malicioso na interface | Sandbox, `contextIsolation`, sem Node, política de conteúdo sem rede externa nem script embutido |
@@ -20,13 +25,17 @@
 ## O que o ATLAS grava fora da própria pasta
 - `.claude/settings.local.json` do projeto, só ao ligar o tempo real. Os avisos saem ao fechar o ATLAS ou remover a sessão. Na primeira vez, se o arquivo já existir, uma cópia fica em `settings.local.json.atlas-backup`.
 - Um projeto novo, na pasta que você escolher, quando a empresa nasce de uma entrevista ou conversa.
+- `.claude/agent-memory/<agente>/MEMORY.md` e a linha `memory: project` nos agentes do projeto que não têm memória. Agentes da sua pasta de usuário não são alterados.
+- Os documentos que você envia, copiados para `documentos/`, e o que os agentes produzem na pasta da empresa.
 
 ## Login com a conta do Claude
-O ATLAS abre o login do Claude Code oficial já instalado (`claude auth login`). A senha é digitada na página da Anthropic e a credencial fica no Claude Code. O ATLAS só pergunta se há login e qual é o plano; não lê, recebe nem grava a credencial, e descarta o e-mail. As chamadas passam pelo mesmo programa, sem alteração, com ferramentas de arquivo e terminal desligadas.
+O ATLAS abre o login do Claude Code oficial já instalado (`claude auth login`). A senha é digitada na página da Anthropic e a credencial fica no Claude Code. O ATLAS só pergunta se há login e qual é o plano; não lê, recebe nem grava a credencial, e descarta o e-mail. As chamadas passam pelo mesmo programa, sem alteração. Na entrevista, as ferramentas de arquivo e terminal ficam desligadas; no trabalho da empresa, seguem as regras de aprovação acima.
 
 **Limite de uso.** Os [termos da Anthropic](https://code.claude.com/docs/en/legal-and-compliance) não permitem que terceiros ofereçam o login do claude.ai em seus aplicativos sem aprovação prévia. O uso pessoal com o seu próprio Claude Code é uma coisa; distribuir o ATLAS com essa opção é outra. Antes de abrir o projeto ao público, obtenha a aprovação ou mantenha só a chave da API.
 
 ## Limites
+No modo Autônomo, um agente pode ler sites e consultar conexões sem perguntar. As regras reduzem o risco de um texto malicioso levar dados para fora, mas não o eliminam: conecte só o necessário. As autorizações feitas pelo Composio ficam guardadas nele, não no ATLAS. O PostgreSQL deve usar um usuário só de leitura.
+
 Outro programa rodando com o seu usuário do Windows pode ler o que você lê, inclusive o token local. O instalador ainda não é assinado, então a conferência da atualização depende da conta do GitHub que publica as versões.
 
 ## Relatar uma falha
