@@ -13,13 +13,14 @@ export type ExternalEvent = z.infer<typeof externalEvent>
 export interface IngestHandlers {
   /** Resolve o token para a sessão dona dele, ou null. */
   sessions: () => { id: string; token: string }[]
-  hook: (sessionId: string, body: unknown) => void
+  /** Uma promessa mantém a conexão aberta até haver decisão; `null` responde sem corpo, isto é, sem interferir. */
+  hook: (sessionId: string, body: unknown, closed: Promise<void>) => Promise<object | null> | null
   events: (sessionId: string, events: ExternalEvent[]) => void
 }
 const MAX_BODY = 8_000_000
 const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y) }
 
-/** Porta de entrada local de eventos. Só escuta em 127.0.0.1 e só recebe: não há rota que devolva dados. */
+/** Porta de entrada local de eventos. Só escuta em 127.0.0.1 e só recebe: a única resposta com conteúdo é a decisão da pessoa sobre um pedido de aprovação. */
 export class IngestServer {
   private server: Server | null = null
   port = 0
@@ -48,9 +49,14 @@ export class IngestServer {
         req.on('end', () => {
           try {
             const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-            if (m[1] === 'hooks') this.h.hook(owner.id, body)
-            else this.h.events(owner.id, z.array(externalEvent).min(1).max(500).parse(Array.isArray(body) ? body : [body]))
-            end(204) // corpo vazio = "sem decisão": o ATLAS nunca interfere no Claude
+            if (m[1] === 'hooks') {
+              const wait = this.h.hook(owner.id, body, new Promise(r => res.once('close', () => { if (!res.writableEnded) r() })))
+              if (!wait) return end(204)
+              void wait.then(d => { if (!d) return end(204); if (!res.headersSent && !res.destroyed) { res.writeHead(200, { 'content-type': 'application/json', connection: 'close' }); res.end(JSON.stringify(d)) } })
+              return
+            }
+            this.h.events(owner.id, z.array(externalEvent).min(1).max(500).parse(Array.isArray(body) ? body : [body]))
+            end(204)
           } catch (e) { log('warn', 'Evento recusado', e instanceof z.ZodError ? e.issues[0]?.message : e); end(400) }
         })
       })

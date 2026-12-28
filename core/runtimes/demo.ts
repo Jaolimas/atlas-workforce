@@ -53,7 +53,10 @@ export class DemoRuntime implements AgentRuntime {
           if (roll < 0.08) {
             const approvalId = `demo-ap:${boot}:${n}`
             emit(key, 'approval.pending', { approvalId, tool, title: `Permissão para usar ${tool}`, detail: 'Pedido simulado' })
-            later(15_000 + r() * 30_000, () => { emit(key, 'approval.resolved', { approvalId, result: 'encerrada na simulação' }); step() })
+            let open = true
+            const go = (result: string | null) => { if (!open) return; open = false; if (result) emit(key, 'approval.resolved', { approvalId, result }); step() }
+            ctx.hold(approvalId, { tool, cwd: null, fields: [{ key: 'demo', label: 'Pedido simulado', value: `${title}\nFerramenta: ${tool}` }], note: 'Demonstração: aprovar ou recusar não executa nada.', truncated: false }, () => go(null))
+            later(45_000 + r() * 30_000, () => { if (open) { ctx.drop(approvalId); go('encerrada na simulação') } })
           } else if (roll < 0.25) { emit(key, 'tool.waiting', { tool, detail: 'Resposta externa simulada' }); later(6000 + r() * 12_000, step) }
           else { emit(key, 'tool.started', { tool }); later(4000 + r() * 9000, () => { emit(key, 'tool.completed', { tool }); step() }) }
         } else {

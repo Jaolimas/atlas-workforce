@@ -1,9 +1,10 @@
-import { Activity, Building2, Check, ChevronRight, ClipboardCheck, Copy, Pause, Play, Search, Trash2, UserRound, X } from 'lucide-react'
+import { Activity, Building2, Check, ChevronRight, Copy, Pause, Play, Search, Trash2, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EVENT_LABEL, EVENT_TYPES, type ActivityEvent, type EventQuery, type EventType } from '../../shared/events'
 import { LIMITS, STATE_LABEL, STYLE_LABEL, type Agent, type OperationalState } from '../../shared/types'
 import { api, message } from '../api'
 import { attempt, goFloor, newSession, openAgent, openSession, removeSession, useAtlas, type Section } from '../store'
+import { Approvals } from './Approvals'
 import { ago, clock, date, plural, SOURCE, stamp, STATE_VAR, summary, tone } from './format'
 import { Avatar, Dialog, Empty, Loading, StateDot, useNow, VirtualList } from './kit'
 
@@ -83,13 +84,6 @@ function Agents() {
     <select value={dept} onChange={e => setDept(e.target.value)} aria-label="Departamento"><option value="">Departamento</option>{departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
     <select value={state} onChange={e => setState(e.target.value as OperationalState)} aria-label="Estado"><option value="">Estado</option>{STATES.map(s => <option key={s} value={s}>{STATE_LABEL[s]}</option>)}</select></div>
     {list.length ? <VirtualList items={list} row={54} keyOf={a => a.id} render={a => <AgentRow a={a} sub={status[a.id]?.task ?? `${a.role} · ${names.get(a.departmentId)?.name}`} />} /> : <Empty icon={<UserRound />} title="Nenhum agente encontrado"><button className="link" onClick={() => { setQ(''); setDept(''); setState('') }}>Limpar filtros</button></Empty>}</>
-}
-function Approvals() {
-  const list = useAtlas(s => s.approvals), agents = useAtlas(s => s.agents), demo = useAtlas(s => s.snap!.session.runtime === 'demo'); useNow(10000)
-  const pending = list.filter(a => a.status === 'pending'), done = list.filter(a => a.status !== 'pending').slice(0, 60)
-  const card = (a: (typeof list)[number]) => { const who = a.agentId ? agents.get(a.agentId) : null; return <article key={a.id} className={`approval ${a.status}`}><header><b>{a.title}</b><span>{a.status === 'pending' ? 'Pendente' : a.status === 'resolved' ? 'Encerrada' : 'Expirada'}</span></header>{a.description && <p>{a.description}</p>}{a.context && <pre>{a.context}</pre>}<footer>{who ? <button className="link" onClick={() => openAgent(who.id, true)}>{who.name}</button> : 'Agente fora da empresa'}<time>{a.status === 'pending' ? `há ${ago(a.createdAt)}` : stamp(a.resolvedAt ?? a.createdAt)}</time></footer></article> }
-  return <div className="scroll"><p className="quiet">{demo ? 'Pedidos simulados, encerrados pela própria demonstração.' : 'O ATLAS só mostra os pedidos. Para aceitar ou recusar, responda na janela do Claude Code onde o agente está rodando.'}</p>
-    {pending.length ? pending.map(card) : <Empty icon={<ClipboardCheck />} title="Nada esperando aprovação" />}{done.length > 0 && <><h3>Anteriores</h3>{done.map(card)}</>}</div>
 }
 function EventRow({ e }: { e: ActivityEvent }) {
   const a = useAtlas(s => (e.agentId ? s.agents.get(e.agentId) : undefined)), text = summary(e)

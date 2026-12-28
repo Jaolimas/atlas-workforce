@@ -23,7 +23,7 @@ export interface ActivityEvent {
   historical?: boolean
 }
 export interface EventPayload {
-  title?: string; tool?: string; detail?: string; result?: string; taskId?: string; approvalId?: string; durationMs?: number; agentLabel?: string; runId?: string
+  title?: string; tool?: string; detail?: string; result?: string; taskId?: string; approvalId?: string; durationMs?: number; agentLabel?: string; runId?: string; decision?: 'approved' | 'denied'
 }
 
 export const EVENT_LABEL: Record<EventType, string> = {

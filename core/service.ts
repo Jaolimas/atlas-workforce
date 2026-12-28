@@ -2,8 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { assignSeeds } from '../shared/appearance'
 import type { ActivityEvent, EventQuery, LiveUpdate } from '../shared/events'
-import type { Agent, AgentStatus, CompanyProposal, Department, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, Snapshot } from '../shared/types'
+import type { Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, Snapshot } from '../shared/types'
 import { LIMITS, officeModelFor } from '../shared/types'
+import { UserError } from './errors'
 import { log, redact } from './logger'
 import { provisionProject } from './provision'
 import { Repository, type SessionRow } from './repository'
@@ -11,16 +12,15 @@ import { discoverProject, readMemory } from './runtimes/claudeProject'
 import { ClaudeRuntime, setHooks } from './runtimes/claudeRuntime'
 import { DemoRuntime, GenericRuntime, demoProposal } from './runtimes/demo'
 import { IngestServer, type ExternalEvent } from './runtimes/ingestServer'
-import type { AdapterEvent, AgentRuntime } from './runtimes/types'
+import type { AdapterEvent, AgentRuntime, Decision } from './runtimes/types'
 import { StateTracker } from './state'
 
-/** Erro esperado, com mensagem pronta para o usuário. */
-export class UserError extends Error {}
+export { UserError }
 
 /** O que a interface pode ajustar numa proposta. Agentes, caminhos e ferramentas vêm sempre do processo principal. */
-export interface ProposalEdit { name: string; description: string; style: OfficeStyle; departments: { name: string; managerKey: string | null; agentKeys: string[] }[] }
+export interface ProposalEdit { name: string; description: string; style: OfficeStyle; departments: { name: string; managerKey: string | null; agentKeys: string[] }[]; models?: Record<string, AgentModel> }
 
-interface Live { row: SessionRow; agents: Agent[]; byKey: Map<string, Agent>; tracker: StateTracker; runtime: AgentRuntime; link: LinkStatus; queue: ActivityEvent[]; dirty: Map<string, AgentStatus> }
+interface Live { row: SessionRow; agents: Agent[]; byKey: Map<string, Agent>; tracker: StateTracker; runtime: AgentRuntime; link: LinkStatus; queue: ActivityEvent[]; dirty: Map<string, AgentStatus>; held: Map<string, { request: ApprovalRequest; reply: (d: Decision | null) => void }>; touched: boolean }
 
 const STALE_AFTER = 30 * 60_000
 const DEFAULT_PORT = 47821
@@ -36,7 +36,7 @@ export class AtlasService {
   constructor(readonly repo: Repository, private opts: { demoSpeed?: number } = {}) {
     this.server = new IngestServer({
       sessions: () => [...this.live.values()].map(l => ({ id: l.row.id, token: l.row.token })),
-      hook: (id, body) => { const rt = this.live.get(id)?.runtime; if (rt instanceof ClaudeRuntime) rt.hook(body) },
+      hook: (id, body, closed) => { const rt = this.live.get(id)?.runtime; return rt instanceof ClaudeRuntime ? rt.hook(body, closed) : null },
       events: (id, list) => this.ingest(id, 'externo', list.map((e: ExternalEvent) => ({ ...e, timestamp: e.timestamp ?? Date.now() }))),
     })
   }
@@ -54,7 +54,7 @@ export class AtlasService {
     for (const t of this.timers) clearInterval(t)
     this.flush()
     for (const l of this.live.values()) {
-      l.runtime.stop()
+      l.runtime.stop(); this.releaseAll(l)
       // Sem o ATLAS aberto, os hooks só atrasariam o Claude. Eles voltam na próxima abertura.
       if (this.hooksOn(l.row.id) && l.row.projectPath) try { setHooks(l.row.projectPath, null) } catch (e) { log('warn', 'Não foi possível desligar os hooks', e) }
     }
@@ -81,12 +81,13 @@ export class AtlasService {
   removeSession(id: string) {
     const l = this.live.get(id)
     if (l) {
-      l.runtime.stop()
+      l.runtime.stop(); this.releaseAll(l)
       if (this.hooksOn(id) && l.row.projectPath) try { setHooks(l.row.projectPath, null) } catch (e) { log('warn', 'Hooks não removidos', e) }
       this.live.delete(id)
     }
     this.proposals.delete(id)
     this.repo.setSetting(`hooks:${id}`, null)
+    this.repo.setSetting(`interview:${id}`, null)
     this.repo.removeSession(id)
     if (this.repo.prefs().activeSessionId === id) this.setPrefs({ activeSessionId: null })
     this.onSessions()
@@ -125,7 +126,7 @@ export class AtlasService {
     if (base.runtime === 'claude' && !projectPath) {
       if (!folder) throw new UserError('Escolha a pasta onde o projeto da empresa será criado.')
       try {
-        provisionProject(folder, { ...base, name: edit.name, description: edit.description, departments: edit.departments.map(d => ({ ...d, basis: '', managerBasis: null })) })
+        provisionProject(folder, { ...base, agents: base.agents.map(a => ({ ...a, model: edit.models?.[a.key] ?? a.model })), name: edit.name, description: edit.description, departments: edit.departments.map(d => ({ ...d, basis: '', managerBasis: null })) })
       } catch (e) { throw new UserError(e instanceof Error ? e.message : 'Falha ao criar o projeto.') }
       // Relê do disco: a empresa cadastrada é exatamente o que existe no projeto.
       const found = discoverProject(folder)
@@ -160,6 +161,7 @@ export class AtlasService {
       this.repo.activate(id, base.runtime, projectPath)
     })
     this.proposals.delete(id)
+    this.repo.setSetting(`interview:${id}`, null)
     this.open({ ...draft, status: 'active', runtime: base.runtime, projectPath })
     this.setPrefs({ activeSessionId: id })
     this.onSessions()
@@ -176,7 +178,7 @@ export class AtlasService {
     const agents = this.repo.agents(row.id), last = this.repo.lastEventAt(row.id), tracker = new StateTracker()
     for (const a of agents) tracker.register(a.id, 'disconnected', last.get(a.id) ?? null)
     const l: Live = {
-      row, agents, byKey: new Map(agents.map(a => [a.key, a])), tracker, runtime: this.makeRuntime(row.runtime), queue: [], dirty: new Map(),
+      row, agents, byKey: new Map(agents.map(a => [a.key, a])), tracker, runtime: this.makeRuntime(row.runtime), queue: [], dirty: new Map(), held: new Map(), touched: false,
       link: { state: 'disconnected', detail: 'Conectando…', hooks: false, lastEventAt: Math.max(0, ...last.values()) || null },
     }
     this.live.set(row.id, l)
@@ -184,6 +186,8 @@ export class AtlasService {
     void l.runtime.start({
       sessionId: row.id, projectPath: row.projectPath, agentKeys: agents.map(a => a.key),
       emit: (source, events) => { if (this.live.get(row.id) === l) this.ingest(row.id, source, events) },
+      hold: (aid, request, reply) => { l.held.set(aid, { request, reply }); l.touched = true },
+      drop: aid => { if (l.held.delete(aid)) { l.touched = true; if (this.live.get(row.id) === l && row.runtime === 'claude' && Date.now() - (this.repo.approval(row.id, aid)?.createdAt ?? 0) < 3_500_000) this.settle(l, aid, 'encerrada no Claude Code') } },
       link: s => {
         if (this.live.get(row.id) !== l || (l.link.state === s.state && l.link.detail === s.detail)) return
         const was = l.link.state
@@ -219,13 +223,18 @@ export class AtlasService {
     if (p.taskId && (e.type === 'task.completed' || e.type === 'task.failed' || e.type === 'task.interrupted'))
       this.repo.endTask(e.sessionId, p.taskId, e.type.slice(5) as 'completed', e.timestamp, p.result ?? p.detail ?? null)
     if (e.type === 'approval.pending') this.repo.openApproval({ id: p.approvalId ?? e.id, sessionId: e.sessionId, agentId: e.agentId, title: p.title ?? 'Aprovação', description: p.detail ?? '', context: [p.tool && `Ferramenta: ${p.tool}`, p.agentLabel && `Agente: ${p.agentLabel}`].filter(Boolean).join('\n'), status: e.historical ? 'expired' : 'pending', createdAt: e.timestamp, resolvedAt: null })
-    if (e.type === 'approval.resolved' && p.approvalId) this.repo.closeApproval(e.sessionId, p.approvalId, 'resolved', e.timestamp)
+    if (e.type === 'approval.resolved' && p.approvalId) {
+      this.repo.closeApproval(e.sessionId, p.approvalId, p.decision ?? 'resolved', e.timestamp)
+      const l = this.live.get(e.sessionId), h = l?.held.get(p.approvalId)
+      if (l && h) { l.held.delete(p.approvalId); h.reply(null) } // respondido em outro lugar
+    }
   }
 
   private flush() {
     for (const l of this.live.values()) {
-      if (!l.queue.length && !l.dirty.size) continue
-      const u: LiveUpdate = { sessionId: l.row.id, events: l.queue.splice(0).filter(e => !e.historical).slice(-100), status: [...l.dirty.values()], metrics: this.metrics(l.row.id), approvals: this.repo.approvals(l.row.id, 100) }
+      if (!l.queue.length && !l.dirty.size && !l.touched) continue
+      l.touched = false
+      const u: LiveUpdate = { sessionId: l.row.id, events: l.queue.splice(0).filter(e => !e.historical).slice(-100), status: [...l.dirty.values()], metrics: this.metrics(l.row.id), approvals: this.withRequests(l, 100) }
       l.dirty.clear()
       this.onUpdate(u)
     }
@@ -235,6 +244,27 @@ export class AtlasService {
       const stale = l.tracker.stale(Date.now() - STALE_AFTER)
       if (stale.length) this.ingest(l.row.id, 'atlas', stale.map(s => ({ id: `stale:${s.runId}:${Date.now()}`, timestamp: Date.now(), agentKey: l.agents.find(a => a.id === s.agentId)!.key, type: 'agent.idle', payload: { runId: s.runId, detail: 'Sem sinal há 30 minutos.' } })))
     }
+  }
+
+  // Aprovações ---------------------------------------------------------------------------------
+  private withRequests(l: Live, limit?: number): Approval[] { return this.repo.approvals(l.row.id, limit).map(a => { const h = a.status === 'pending' ? l.held.get(a.id) : null; return h ? { ...a, request: h.request } : a }) }
+  private releaseAll(l: Live) { const all = [...l.held.values()]; l.held.clear(); for (const h of all) h.reply(null) }
+  private settle(l: Live, approvalId: string, result: string, decision?: 'approved' | 'denied') {
+    const a = this.repo.approval(l.row.id, approvalId)
+    if (!a || a.status !== 'pending') return
+    const opened = this.repo.eventPayload(l.row.id, approvalId)
+    // Mesmo ID que o adaptador usaria: se o Claude confirmar depois, a repetição é descartada.
+    this.ingest(l.row.id, 'atlas', [{ id: `${approvalId}:fim`, timestamp: Date.now(), agentKey: l.agents.find(x => x.id === a.agentId)?.key ?? opened?.agentLabel ?? 'agente', type: 'approval.resolved', payload: { approvalId, result, decision, runId: opened?.runId } }])
+  }
+  /** Responde a um pedido que o Claude ainda está esperando. Não há como aprovar algo que não foi pedido, nem duas vezes. */
+  decide(id: string, approvalId: string, decision: ApprovalDecision, note = '') {
+    const l = this.need(id), h = l.held.get(approvalId)
+    if (!h) throw new UserError('Este pedido já foi respondido ou encerrado.')
+    if (decision === 'approve' && h.request.truncated) throw new UserError('Este pedido é grande demais para ser mostrado inteiro. Responda no Claude Code.')
+    l.held.delete(approvalId); l.touched = true
+    if (decision === 'release') { h.reply(null); return }
+    this.settle(l, approvalId, decision === 'approve' ? 'aprovada por você no ATLAS' : 'recusada por você no ATLAS', decision === 'approve' ? 'approved' : 'denied')
+    h.reply({ allow: decision === 'approve', note: note.trim() })
   }
 
   // Consultas ----------------------------------------------------------------------------------
@@ -251,7 +281,7 @@ export class AtlasService {
   }
   events(id: string, q: EventQuery) { this.need(id); return this.repo.events(id, q) }
   tasks(id: string, agentId?: string) { this.need(id); return this.repo.tasks(id, agentId) }
-  approvals(id: string) { this.need(id); return this.repo.approvals(id) }
+  approvals(id: string) { return this.withRequests(this.need(id)) }
   memory(id: string, agentId: string) {
     const l = this.need(id), a = l.agents.find(x => x.id === agentId)
     if (!a) throw new UserError('Agente não encontrado nesta sessão.')

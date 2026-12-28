@@ -1,4 +1,4 @@
-import { Activity, Building, Building2, ClipboardCheck, Eye, History, LayoutDashboard, Layers, LayoutGrid, Network, Plus, Settings2, Users, X } from 'lucide-react'
+import { Activity, Building, Building2, ClipboardCheck, History, LayoutDashboard, Layers, LayoutGrid, Network, Plus, Settings2, Users, X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { STATE_LABEL } from '../../shared/types'
 import type { ViewMode } from '../engine/engine'
@@ -6,17 +6,19 @@ import { dismiss, newSession, openAgent, openSession, stepFloor, toggleSection, 
 import { AgentDrawer } from './AgentDrawer'
 import { ChatDrawer, Spark } from './Chat'
 import { plural } from './format'
+import { FirstRun } from './Connect'
 import { Loading } from './kit'
 import { Onboarding } from './Onboarding'
 import { Panel, SECTION_TITLE } from './Panels'
 import { Settings } from './Settings'
 import { getEngine, Stage } from './Stage'
+import { UpdateButton } from './Update'
 
 const NAV: [Section, ReactNode][] = [['overview', <LayoutDashboard />], ['company', <Building2 />], ['departments', <Network />], ['agents', <Users />], ['approvals', <ClipboardCheck />], ['activity', <Activity />], ['history', <History />]]
 const MODES: [ViewMode, string, ReactNode][] = [['building', 'Prédio completo', <Building />], ['floor', 'Andar selecionado', <Layers />], ['global', 'Visão global', <LayoutGrid />]]
 
 export function App() {
-  const ready = useAtlas(s => s.ready), fatal = useAtlas(s => s.fatal), snap = useAtlas(s => s.snap), draftId = useAtlas(s => s.draftId), agentId = useAtlas(s => s.agentId), chat = useAtlas(s => s.chat), settings = useAtlas(s => s.settings), loading = useAtlas(s => s.loading), tier = useAtlas(s => s.diag?.tier), calm = useAtlas(s => s.prefs.reduceMotion)
+  const ready = useAtlas(s => s.ready), fatal = useAtlas(s => s.fatal), snap = useAtlas(s => s.snap), draftId = useAtlas(s => s.draftId), agentId = useAtlas(s => s.agentId), chat = useAtlas(s => s.chat), settings = useAtlas(s => s.settings), loading = useAtlas(s => s.loading), tier = useAtlas(s => s.diag?.tier), calm = useAtlas(s => s.prefs.reduceMotion), first = useAtlas(s => !!s.claude && !s.claude.source && !s.prefs.claudeLater)
   useEffect(() => { if (ready) { const s = document.getElementById('splash'); s?.classList.add('off'); setTimeout(() => s?.remove(), 400) } }, [ready])
   useEffect(() => { const c = document.documentElement.classList; c.toggle('flat', tier === 'baixa'); c.toggle('calm', calm) }, [tier, calm])
   useEffect(shortcuts, [])
@@ -24,7 +26,7 @@ export function App() {
   if (fatal) return <div className="empty over"><b>O ATLAS não conseguiu carregar</b><p>{fatal}</p><button className="btn" onClick={() => location.reload()}>Tentar de novo</button></div>
   return <>
     <TitleBar />
-    {draftId ? <Onboarding key={draftId} draftId={draftId} /> : !snap && !loading ? <Welcome /> : <>
+    {first ? <FirstRun /> : draftId ? <Onboarding key={draftId} draftId={draftId} /> : !snap && !loading ? <Welcome /> : <>
       <Stage /><Side /><Panel />{snap && <><ModeBar /><StatusBar /></>}
       {snap && agentId && <AgentDrawer key={agentId} id={agentId} />}{snap && chat && !agentId && <ChatDrawer />}{loading && <div className="veil"><Loading label="Abrindo a empresa" /></div>}
     </>}
@@ -39,7 +41,7 @@ function Side() {
   const section = useAtlas(s => s.section), chat = useAtlas(s => s.chat && !s.agentId), pending = useAtlas(s => s.metrics?.approvalsPending ?? 0)
   return <nav className="side glass" aria-label="Principal">{NAV.map(([id, icon]) => <button key={id} className={section === id ? 'on' : ''} aria-pressed={section === id} onClick={() => toggleSection(id)}>{icon}<span>{SECTION_TITLE[id]}</span>{id === 'approvals' && pending > 0 && <em>{pending}</em>}</button>)}
     <hr /><button className={chat ? 'on' : ''} aria-pressed={chat} onClick={() => useAtlas.setState(s => ({ chat: !(s.chat && !s.agentId), agentId: null }))}><Spark /><span>Chat Claude</span></button><button className={section === 'sessions' ? 'on' : ''} aria-pressed={section === 'sessions'} onClick={() => toggleSection('sessions')}><Layers /><span>Sessões</span></button>
-    <div className="grow" /><p className="ro" title="O ATLAS acompanha os agentes e não altera nada neles"><Eye />Somente leitura</p><button onClick={() => useAtlas.setState({ settings: true })}><Settings2 /><span>Configurações</span></button></nav>
+    <div className="grow" /><button onClick={() => useAtlas.setState({ settings: true })}><Settings2 /><span>Configurações</span></button><UpdateButton /></nav>
 }
 function ModeBar() {
   const mode = useAtlas(s => s.mode), section = useAtlas(s => s.section), drawer = useAtlas(s => !!s.agentId || s.chat), m = useAtlas(s => s.metrics)
@@ -54,7 +56,7 @@ function StatusBar() {
   return <div className="dock" style={{ left, right }}><div className="statusbar glass mono"><span>{d ? `ANDAR ${d.floor} · ${d.name.toUpperCase()}` : plural(departments.length, 'ANDAR', 'ANDARES')}</span><span>AGENTES <b>{busy}/{team.length}</b> TRABALHANDO</span><span>GERENTES <b>{team.filter(a => a.isManager).length}</b></span><button className={link[0]} onClick={() => useAtlas.setState({ section: 'company' })} title={session.link.detail}><i />{link[1]}</button>{diag && <span className="fps">{diag.fps} FPS</span>}</div></div>
 }
 function Welcome() {
-  return <main className="welcome"><div><h1>Sua empresa de agentes, em um prédio.</h1><p>Cada departamento vira um andar e cada agente, um personagem com mesa própria. Quando ele trabalha de verdade, você vê.</p><button className="btn primary" onClick={() => void newSession()}>Criar empresa</button></div><img src="./welcome.jpg" alt="Prédio do ATLAS com três departamentos" /></main>
+  return <main className="welcome"><div><h1>Sua empresa de agentes, em um prédio.</h1><p>Cada departamento vira um andar e cada agente, um personagem com mesa própria. Quando ele trabalha de verdade, você vê.</p><button className="btn primary" onClick={() => void newSession()}>Criar empresa</button></div><img src="./welcome.jpg" alt="Prédio do ATLAS com três departamentos" /><UpdateButton floating /></main>
 }
 function Toasts() { const list = useAtlas(s => s.toasts); return <div className="toasts" role="status">{list.map(t => <div key={t.id} className={`glass ${t.tone}`}><p>{t.text}</p><button className="icon" onClick={() => dismiss(t.id)} aria-label="Dispensar"><X /></button></div>)}</div> }
 

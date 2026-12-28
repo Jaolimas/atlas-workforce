@@ -1,6 +1,7 @@
 /** Teste de ponta a ponta no aplicativo real. Uso: npm run build && node e2e/app.mjs [pasta para capturas] */
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +10,8 @@ import { fixture } from './fixture.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'atlas-e2e-')), data = join(root, 'dados'), project = join(root, 'Padaria Aurora'), shots = process.argv[2]
 fixture(project); if (shots) mkdirSync(shots, { recursive: true })
+// Imita só a linha de comando de login do Claude Code: este teste nunca usa a conta de ninguém. O teste com conta real é e2e/conta.mjs.
+const cli = join(root, 'cli.js'); writeFileSync(cli, `const fs=require('fs'),f=__dirname+'/logado',a=process.argv.slice(2).join(' ');if(a.startsWith('auth status'))console.log(JSON.stringify({loggedIn:fs.existsSync(f),subscriptionType:'pro',email:'pessoa@exemplo.com'}));else if(a==='auth login --claudeai'){console.log('https://claude.com/cai/oauth/authorize?code=true\\n');setTimeout(()=>fs.writeFileSync(f,''),2500)}`)
 let ok = 0, failed = 0, app
 const test = async (name, fn) => { const t = Date.now(); try { await fn(); ok++; console.log(`  ok  ${name} (${Date.now() - t} ms)`) } catch (e) { failed++; console.log(`FALHA ${name}\n      ${String(e.message).split('\n').slice(0, 6).join('\n      ')}`); if (shots) await app.shot(join(shots, `falha-${failed}.jpg`)).catch(() => {}) } }
 const shot = async n => { if (shots) { await wait(450); await app.shot(join(shots, n + '.jpg')) } }
@@ -18,7 +21,7 @@ async function main(port, code) {
   const r = await new Promise(res => { ws.onmessage = m => res(JSON.parse(m.data)); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(async()=>{const electron=process.getBuiltinModule('module').createRequire(process.execPath)('electron');${code}})()`, awaitPromise: true, returnByValue: true } })) }); ws.close()
   if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description); return r.result.result.value
 }
-const start = async () => { app = await launch({ data, port: 9341, inspect: 9342 }); await app.until(`!document.querySelector('#splash:not(.off)')`) }
+const start = async () => { app = await launch({ data, port: 9341, inspect: 9342, env: { ATLAS_CLAUDE_PATH: cli } }); await app.until(`!document.querySelector('#splash:not(.off)')`) }
 const snap = i => app.ev(`const s=(await atlas.sessions())[${i}];return atlas.snapshot(s.id)`)
 const visuals = () => app.ev(`return Object.fromEntries(atlasEngine.debug().actors.map(a=>[a.id,a.visual]))`)
 
@@ -26,6 +29,10 @@ await start()
 await shot('00-inicio')
 try {
   let bakery, hook
+  await test('no primeiro uso pede a conta do Claude, pelo login oficial', async () => {
+    await app.until(`document.querySelector('.first .connect')`); await app.click('Entrar com minha conta do Claude'); await app.until(`document.querySelector('.first a.btn')?.href.startsWith('https://claude.com/')`); await shot('00b-login')
+    await app.until(`document.querySelector('.welcome')`); const c = await app.ev(`return atlas.claudeStatus()`); assert.deepEqual([c.source, c.plan, c.configured], ['account', 'pro', true]); assert.ok(!JSON.stringify([c, await app.ev(`return atlas.claudeAccount()`)]).includes('exemplo.com')); await shot('00c-boas-vindas')
+  })
   await test('importa um projeto do disco com as quatro perguntas', async () => {
     await main(9342, `electron.dialog.showOpenDialog=async()=>({canceled:false,filePaths:[${JSON.stringify(project)}]})`)
     await app.click('Criar empresa'); await app.click('Escolher pasta'); await app.until(`document.querySelector('.big')?.value`)
@@ -47,11 +54,13 @@ try {
     await app.until(`[...document.querySelectorAll('.panel .row')].some(r=>r.innerText.includes('Registrar pedido de centeio'))`, 'tarefa no painel'); await app.until(`atlasEngine.visualOf('${id('atendente')}')==='WORKING'`, 'personagem trabalhando', 25000)
     const v = await visuals(); assert.equal(v[id('claude:main')], 'WAITING'); assert.notEqual(v[id('padeiro')], 'WORKING'); await shot('04-trabalhando')
   })
-  await test('aprovação aparece, é só leitura e some quando o Claude resolve', async () => {
+  await test('aprovar e recusar mostram o pedido inteiro e respondem ao Claude', async () => {
     const sub = { agent_id: 'x', agent_type: 'atendente' }
-    await post({ ...sub, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_use_id: 'w', tool_input: { file_path: 'pedidos.md' } }); await post({ ...sub, hook_event_name: 'PermissionRequest', tool_name: 'Write', tool_input: { file_path: 'pedidos.md' } })
-    await app.until(`document.querySelector('.side em')?.innerText==='1'`); await app.click('Aprovações'); await app.until(`document.querySelector('.approval.pending')`); assert.ok(!(await app.ev(`return [...document.querySelectorAll('.approval button')].some(b=>/aprovar|recusar|permitir/i.test(b.innerText))`))); await shot('05-aprovacao')
-    await post({ ...sub, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_use_id: 'w', tool_input: {} }); await app.until(`!document.querySelector('.approval.pending')`)
+    await post({ ...sub, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_use_id: 'w', tool_input: { file_path: 'pedidos.md' } }); const text = 'Pedido do Bento\n'.repeat(30) + 'ÚLTIMA LINHA', ask = i => post({ ...sub, hook_event_name: 'PermissionRequest', tool_name: 'Write', tool_input: { file_path: 'pedidos.md', content: i } }).then(r => r.json()), first = ask(text)
+    await app.until(`document.querySelector('.side em')?.innerText==='1'`); await app.click('Aprovações'); await app.until(`document.querySelector('.approval.pending .content pre')`); assert.equal(await app.ev(`return document.querySelector('.approval.pending .content pre').textContent`), text); await shot('05-aprovacao')
+    await wait(500); await app.click('Aprovar'); assert.equal((await first).hookSpecificOutput.decision.behavior, 'allow'); await app.until(`document.querySelector('.approval.approved')&&!document.querySelector('.approval.pending')`)
+    await post({ ...sub, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_use_id: 'w', tool_input: {} })
+    const second = ask('outro'); await app.until(`document.querySelector('.approval.pending .content pre')`); await wait(600); await app.click('Recusar'); await app.until(`document.activeElement?.tagName==='TEXTAREA'`); await app.type('Falta o preço'); await shot('05b-recusa'); await app.click('Confirmar recusa'); assert.match((await second).hookSpecificOutput.decision.message, /Falta o preço/); await app.until(`document.querySelector('.approval.denied')`)
     await post({ ...sub, hook_event_name: 'SubagentStop', last_assistant_message: 'Pedido registrado.' }); await app.until(`!document.querySelector('.side em')`)
   })
   await test('clique abre o agente com perfil, tarefas, skills e memória reais', async () => {
@@ -85,18 +94,25 @@ try {
   })
   await test('a interface não tem como escrever: canais, Node e rede bloqueados', async () => {
     const r = await app.ev(`const s=(await atlas.sessions())[0];const no=async f=>{try{await f();return 'passou'}catch(e){return e.message}};return{node:typeof require+typeof process,keys:Object.keys(atlas).filter(k=>/create|update|delete|edit|write|set/i.test(k)),commit:await no(()=>atlas.commit(s.id,{name:'x',description:'',style:'rural',departments:[{name:'a',managerKey:null,agentKeys:['atendente']}]})),bad:await no(()=>atlas.snapshot({$ne:1})),net:await no(()=>fetch('https://example.com')),inline:(()=>{const e=document.createElement('script');e.textContent='window.pwned=1';document.head.append(e);return typeof window.pwned})()}`)
-    assert.equal(r.node, 'undefinedundefined'); assert.deepEqual(r.keys, ['createDraft', 'setHooks', 'setPrefs']); assert.match(r.commit, /já foi criada/); assert.equal(r.bad, 'Pedido inválido.'); assert.notEqual(r.net, 'passou'); assert.equal(r.inline, 'undefined'); app.errors.splice(0)
+    assert.equal(r.node, 'undefinedundefined'); assert.deepEqual(r.keys.sort(), ['createDraft', 'updateState', 'updateCheck', 'updateDownload', 'updateInstall', 'setHooks', 'setPrefs'].sort()); assert.match(r.commit, /já foi criada/); assert.equal(r.bad, 'Pedido inválido.'); assert.notEqual(r.net, 'passou'); assert.equal(r.inline, 'undefined'); app.errors.splice(0)
   })
   await test('chat em streaming com a API simulada; a chave fica cifrada', async () => {
     const key = 'sk-ant-teste-e2e-0001-nao-e-real'
     await main(9342, `globalThis.__calls=[];const real=globalThis.fetch;globalThis.fetch=async(u,o)=>{const url=String(u?.url??u);if(!url.startsWith('https://api.anthropic.com'))return real(u,o);const h=new Headers(o?.headers??u.headers);if(h.get('authorization')!=='Bearer ${key}'&&h.get('x-api-key')!=='${key}')return new Response('{"type":"error","error":{"type":"authentication_error","message":"x"}}',{status:401,headers:{'content-type':'application/json'}});if(url.includes('/models'))return new Response('{"data":[],"has_more":false}',{headers:{'content-type':'application/json'}});const body=JSON.parse(o.body);globalThis.__calls.push(body);const first=globalThis.__calls.length===1,enc=new TextEncoder();const ev=(t,d)=>enc.encode('event: '+t+'\\ndata: '+JSON.stringify({type:t,...d})+'\\n\\n');return new Response(new ReadableStream({async start(c){c.enqueue(ev('message_start',{message:{id:'m',type:'message',role:'assistant',model:body.model,content:[],stop_reason:null,stop_sequence:null,usage:{input_tokens:1,output_tokens:1}}}));if(first){c.enqueue(ev('content_block_start',{index:0,content_block:{type:'tool_use',id:'t1',name:'visao_geral',input:{}}}));c.enqueue(ev('content_block_delta',{index:0,delta:{type:'input_json_delta',partial_json:'{}'}}))}else{c.enqueue(ev('content_block_start',{index:0,content_block:{type:'text',text:''}}));for(const w of ['São **5 agentes**',' na Padaria Aurora.',' O atendente concluiu uma tarefa.']){c.enqueue(ev('content_block_delta',{index:0,delta:{type:'text_delta',text:w}}));await new Promise(r=>setTimeout(r,350))}}c.enqueue(ev('content_block_stop',{index:0}));c.enqueue(ev('message_delta',{delta:{stop_reason:first?'tool_use':'end_turn',stop_sequence:null},usage:{output_tokens:5}}));c.enqueue(ev('message_stop',{}));c.close()}}),{headers:{'content-type':'text/event-stream'}})}`)
-    await app.click('Chat Claude'); await app.ev(`document.querySelector('.connect input').focus()`); await app.type('sk-ant-chave-errada-000000'); await app.click('Conectar'); await app.until(`document.querySelector('.connect .err')`)
+    await app.click('Configurações'); await app.until(`document.querySelector('.settings')?.innerText.includes('plano Pro')`); await shot('08c-configuracoes'); await app.click('Desconectar'); await app.until(`document.querySelector('.settings .connect')`); await app.key('Escape'); await app.until(`!document.querySelector('.settings')`)
+    await app.click('Chat Claude'); await app.click('Usar uma chave da API'); await app.ev(`document.querySelector('.connect input').focus()`); await app.type('sk-ant-chave-errada-000000'); await app.click('Conectar'); await app.until(`document.querySelector('.connect .err')`)
     await app.ev(`const i=document.querySelector('.connect input');i.focus();i.select()`); await app.type(key); await app.click('Conectar'); await app.until(`document.querySelector('.composer')`, 'compositor')
     await app.click('Quem está trabalhando agora'); await app.until(`document.querySelector('.msg.assistant strong')?.innerText==='5 agentes'`, 'texto parcial'); assert.ok(await app.ev(`return !!document.querySelector('[aria-label=Parar]')`), 'botão parar durante a resposta')
     await app.until(`document.querySelector('.msg.assistant').innerText.includes('concluiu uma tarefa') && !document.querySelector('[aria-label=Parar]')`); assert.equal(await app.ev(`return document.querySelector('.msg.assistant').innerText.trim()`), 'São 5 agentes na Padaria Aurora. O atendente concluiu uma tarefa.'); await shot('09-chat')
     assert.equal(await main(9342, `return JSON.stringify(globalThis.__calls[1].messages).includes('Padaria Aurora')`), true)
     const scan = d => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? scan(join(d, e.name)) : [join(d, e.name)])); const leaks = scan(data).filter(f => { try { return readFileSync(f).includes(key) || readFileSync(f).includes(Buffer.from(key, 'utf16le')) } catch { return false } }); assert.deepEqual(leaks, [], 'a chave não pode aparecer em texto puro'); assert.ok(existsSync(join(data, 'claude.key')))
     assert.ok(!(await app.ev(`return JSON.stringify({...localStorage})+JSON.stringify(await atlas.claudeStatus())`)).includes(key)); await app.key('Escape'); await app.key('Escape')
+  })
+  await test('o botão de atualização busca, baixa e confere, e só instala depois do sim', async () => {
+    const file = 'conteudo de teste', sha = createHash('sha256').update(file).digest('hex'), name = 'ATLAS-Setup-9.9.9.exe'
+    await main(9342, `const prev=globalThis.fetch;globalThis.fetch=async(u,o)=>{const url=String(u?.url??u);if(url.startsWith('https://api.github.com/'))return new Response(JSON.stringify([{tag_name:'v9.9.9',draft:false,prerelease:false,assets:[{name:'${name}',size:${file.length},digest:'sha256:${sha}',browser_download_url:'https://github.com/Jaolimas/atlas-workforce/releases/download/v9.9.9/${name}'}]}]));if(url.startsWith('https://github.com/'))return new Response('${file}');return prev(u,o)}`)
+    const place = await app.ev(`const r=document.querySelector('.side .update').getBoundingClientRect();return{x:r.x,b:innerHeight-r.bottom}`); assert.ok(place.x < 40 && place.b < 40, 'fica no canto inferior esquerdo')
+    await app.click('Buscar atualização'); await app.click('Baixar versão 9.9.9'); await app.click('Reiniciar e atualizar'); await app.until(`document.querySelector('dialog')?.innerText.includes('9.9.9')`); await shot('09b-atualizar'); await app.click('Depois'); assert.ok(existsSync(join(data, 'atualizacao', name)))
   })
   await test('duas demonstrações completam as três sessões, isoladas entre si', async () => {
     for (const n of [2, 3]) {

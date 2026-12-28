@@ -40,7 +40,17 @@ export interface AgentDraft {
   memoryPath: string | null
   memoryScope: string | null
   instructions?: string
+  blueprint?: Blueprint
 }
+/** Ficha do agente criada pela entrevista "Criar uma empresa do zero". */
+export interface Blueprint { mission: string; inputs: string[]; outputs: string[]; alone: string[]; approval: string[]; handoff: string; kpi: string }
+export type AgentModel = 'haiku' | 'sonnet' | 'opus'
+export const AGENT_MODELS: AgentModel[] = ['haiku', 'sonnet', 'opus']
+/** Trabalho do agente de roteamento de modelos, que roda em segundo plano durante a criação. */
+export interface Routing { status: 'running' | 'done' | 'error'; reasons: Record<string, string>; avoid: string[]; savings: string[]; error: string | null }
+export interface InterviewQuestion { id: string; text: string; hint: string | null; options: string[]; multi: boolean }
+export interface InterviewStep { title: string; summary: string | null; questions: InterviewQuestion[]; answers: Record<string, string> | null }
+export interface Interview { steps: InterviewStep[]; maxSteps: number }
 export interface DepartmentDraft { name: string; basis: string; agentKeys: string[]; managerKey: string | null; managerBasis: ManagerBasis | null }
 export interface CompanyProposal {
   name: string
@@ -52,6 +62,9 @@ export interface CompanyProposal {
   /** Transparência: o que foi lido de verdade para montar esta proposta. */
   analyzed: { label: string; detail: string }[]
   warnings: string[]
+  routing?: Routing
+  /** Por qual agente começar, na ordem. */
+  order?: { agent: string; reason: string }[]
 }
 
 export type SessionStatus = 'draft' | 'active'
@@ -69,8 +82,11 @@ export interface AgentStatus { agentId: string; state: OperationalState; task: s
 
 export type TaskStatus = 'running' | 'completed' | 'failed' | 'interrupted'
 export interface Task { id: string; sessionId: string; agentId: string; title: string; status: TaskStatus; startedAt: number; endedAt: number | null; result: string | null }
-export type ApprovalStatus = 'pending' | 'resolved' | 'expired'
-export interface Approval { id: string; sessionId: string; agentId: string | null; title: string; description: string; context: string; status: ApprovalStatus; createdAt: number; resolvedAt: number | null }
+export type ApprovalStatus = 'pending' | 'resolved' | 'expired' | 'approved' | 'denied'
+/** O pedido inteiro, como o agente o fez. Existe só enquanto o Claude espera a resposta. */
+export interface ApprovalRequest { tool: string; cwd: string | null; fields: { key: string; label: string; value: string }[]; note: string | null; truncated: boolean }
+export type ApprovalDecision = 'approve' | 'deny' | 'release'
+export interface Approval { id: string; sessionId: string; agentId: string | null; title: string; description: string; context: string; status: ApprovalStatus; createdAt: number; resolvedAt: number | null; request?: ApprovalRequest }
 
 export interface AgentMemory { available: boolean; path: string | null; content: string; updatedAt: number | null; reason: string | null }
 
@@ -82,12 +98,14 @@ export interface ChatMessage { id: string; sessionId: string; channel: ChatChann
 export type ChatChannel = 'consult' | 'design'
 export interface ChatDelta { sessionId: string; channel: ChatChannel; messageId: string; kind: 'start' | 'text' | 'tool' | 'done' | 'error' | 'proposal'; text?: string; proposal?: CompanyProposal }
 
-export interface ClaudeStatus { configured: boolean; source: 'stored' | 'environment' | null; hint: string | null; model: string }
+export interface ClaudeStatus { configured: boolean; source: 'account' | 'stored' | 'environment' | null; plan: string | null; hint: string | null; model: string }
+export interface ClaudeAccountInfo { installed: boolean; loggedIn: boolean; plan: string | null }
+export interface UpdateState { state: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error'; version?: string; percent?: number; message?: string }
 export interface ClaudeSessionInfo { id: string; title: string; projectPath: string | null; lastModified: number }
 
 export type Quality = 'auto' | 'baixa' | 'media' | 'alta'
-export interface Preferences { quality: Quality; uiScale: number; activeSessionId: string | null; reduceMotion: boolean }
-export const DEFAULT_PREFS: Preferences = { quality: 'auto', uiScale: 1, activeSessionId: null, reduceMotion: false }
+export interface Preferences { quality: Quality; uiScale: number; activeSessionId: string | null; reduceMotion: boolean; claudeLater: boolean }
+export const DEFAULT_PREFS: Preferences = { quality: 'auto', uiScale: 1, activeSessionId: null, reduceMotion: false, claudeLater: false }
 
 /** Entidades visuais (seção 34). */
 export interface CharacterAppearance {

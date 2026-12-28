@@ -17,8 +17,9 @@ export function describeTool(tool: string, input: any): string {
 
 /** Traduz os hooks oficiais do Claude Code (https://code.claude.com/docs/en/hooks) para eventos do ATLAS. */
 export class HookTranslator {
-  private lastTool = new Map<string, { id: string; tool: string }>()
-  private pending = new Map<string, string>()
+  /** Chamadas ainda abertas por execução. Ferramentas podem rodar em paralelo, então cada pedido é casado pela entrada exata. */
+  private calls = new Map<string, Map<string, string>>()
+  private pending = new Map<string, { id: string; tool: string; call: string | null }[]>()
   private open = new Map<string, string>()
   private briefs = new Map<string, string[]>()
   readonly seenSessions = new Set<string>()
@@ -31,15 +32,18 @@ export class HookTranslator {
     const agentKey = sub ? String(h.agent_type ?? 'subagente') : MAIN_KEY
     const ev = (id: string, type: AdapterEvent['type'], payload: AdapterEvent['payload'] = {}): AdapterEvent => ({ id, timestamp: now, agentKey, type, payload: { runId, agentLabel: agentKey, ...payload } })
     const once = (p: string) => `${p}:${runId}:${now}:${this.n++}`
-    const settle = (result: string): AdapterEvent[] => {
-      const id = this.pending.get(runId)
-      if (!id) return []
-      this.pending.delete(runId)
-      return [ev(`${id}:fim`, 'approval.resolved', { approvalId: id, result })]
+    const sign = () => `${h.tool_name}\n${JSON.stringify(h.tool_input ?? null)}`
+    /** Sem `call`, encerra todos os pedidos da execução. */
+    const settle = (result: string, call?: string): AdapterEvent[] => {
+      const list = this.pending.get(runId) ?? [], hit = list.filter(p => call === undefined || (p.call ? p.call === call : p.tool === h.tool_name))
+      this.pending.set(runId, list.filter(p => !hit.includes(p)))
+      if (call) this.calls.get(runId)?.delete(call)
+      return hit.map(p => ev(`${p.id}:fim`, 'approval.resolved', { approvalId: p.id, result }))
     }
     const finish = (type: 'task.completed' | 'task.failed' | 'task.interrupted', payload: AdapterEvent['payload']) => {
-      const taskId = this.open.get(runId); this.open.delete(runId); this.lastTool.delete(runId)
-      return [...settle('encerrada com a tarefa'), ev(once('fim'), type, { taskId, ...payload })]
+      const taskId = this.open.get(runId); this.open.delete(runId); this.calls.delete(runId)
+      const closed = settle('encerrada com a tarefa'); this.pending.delete(runId)
+      return [...closed, ev(once('fim'), type, { taskId, ...payload })]
     }
     switch (h.hook_event_name) {
       case 'UserPromptSubmit': {
@@ -50,26 +54,27 @@ export class HookTranslator {
       case 'SubagentStart': {
         const taskId = `s:${h.agent_id}:${now}`
         this.open.set(runId, taskId)
-const title = this.briefs.get(agentKey)?.shift() || `Tarefa delegada a ${agentKey}`
+        const title = this.briefs.get(agentKey)?.shift() || `Tarefa delegada a ${agentKey}`
         return [ev(`${taskId}:ini`, 'agent.started', { title }), ev(taskId, 'task.running', { taskId, title })]
       }
       case 'PreToolUse': {
         const tool = String(h.tool_name), id = `t:${h.tool_use_id}`
-        this.lastTool.set(runId, { id, tool })
+        this.calls.set(runId, (this.calls.get(runId) ?? new Map()).set(String(h.tool_use_id), sign()))
         if (isDelegation(tool)) {
           const key = String(h.tool_input?.subagent_type ?? 'general-purpose')
           this.briefs.set(key, [...(this.briefs.get(key) ?? []), clip(h.tool_input?.description)].slice(-10))
         }
         return [ev(id, isDelegation(tool) ? 'tool.waiting' : 'tool.started', { tool, detail: describeTool(tool, h.tool_input) })]
       }
-      case 'PostToolUse': return [...settle('autorizada e executada'), ev(`t:${h.tool_use_id}:fim`, 'tool.completed', { tool: String(h.tool_name), detail: describeTool(h.tool_name, h.tool_input), durationMs: h.duration_ms })]
-      case 'PostToolUseFailure': return [...settle('autorizada, mas a execução falhou'), ev(`t:${h.tool_use_id}:fim`, 'tool.failed', { tool: String(h.tool_name), detail: clip(h.error), durationMs: h.duration_ms })]
+      case 'PostToolUse': return [...settle('autorizada e executada', String(h.tool_use_id)), ev(`t:${h.tool_use_id}:fim`, 'tool.completed', { tool: String(h.tool_name), detail: describeTool(h.tool_name, h.tool_input), durationMs: h.duration_ms })]
+      case 'PostToolUseFailure': return [...settle('autorizada, mas a execução falhou', String(h.tool_use_id)), ev(`t:${h.tool_use_id}:fim`, 'tool.failed', { tool: String(h.tool_name), detail: clip(h.error), durationMs: h.duration_ms })]
       case 'PermissionRequest': {
-        const id = `a:${this.lastTool.get(runId)?.id ?? once('perm')}`
-        this.pending.set(runId, id)
+        const list = this.pending.get(runId) ?? [], key = sign(), call = [...(this.calls.get(runId) ?? [])].find(([c, s]) => s === key && !list.some(p => p.call === c))?.[0] ?? null
+        const id = call ? `a:t:${call}` : `a:${once('perm')}`
+        this.pending.set(runId, [...list, { id, tool: String(h.tool_name), call }])
         return [ev(id, 'approval.pending', { approvalId: id, tool: String(h.tool_name), title: `Permissão para usar ${h.tool_name}`, detail: describeTool(h.tool_name, h.tool_input) })]
       }
-      case 'PermissionDenied': return settle('negada')
+      case 'PermissionDenied': return settle('negada', h.tool_use_id ? String(h.tool_use_id) : undefined)
       case 'SubagentStop': case 'Stop': return finish('task.completed', { result: clip(h.last_assistant_message, 400) })
       case 'StopFailure': return finish('task.failed', { detail: clip(`${h.error}${h.error_details ? ': ' + h.error_details : ''}`, 300) })
       case 'Interrupt': return finish('task.interrupted', {})

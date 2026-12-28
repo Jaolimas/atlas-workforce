@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, wait } from './driver.mjs'
-const data = mkdtempSync(join(tmpdir(), 'atlas-perf-')), t0 = Date.now(), app = await launch({ data, port: 9351, exe: process.argv[2], width: 1920, height: 1080 })
+const data = mkdtempSync(join(tmpdir(), 'atlas-perf-')), t0 = Date.now(), app = await launch({ semConta: true, data, port: 9351, exe: process.argv[2], width: 1920, height: 1080 })
 const ready = Date.now() - t0, bad = []
 const check = (name, ok, value) => { if (!ok) bad.push(name); console.log(`${ok ? '  ok ' : 'FALHA'} ${name}: ${value}`) }
 const demo = async n => { await app.click(n ? 'Nova empresa' : 'Criar empresa'); await app.click('Abrir demonstração'); await app.until(`document.querySelector('.big')`); for (let i = 0; i < 3; i++) await app.click('Continuar'); await app.click(`css=.style:nth-child(${n + 1}) [role=radio]`); await app.click('Criar empresa'); await app.until(`window.atlasEngine?.debug().actors.length===110`) }

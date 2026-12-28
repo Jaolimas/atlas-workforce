@@ -7,7 +7,7 @@ import { setHooks } from '../core/runtimes/claudeRuntime'
 import { translateMessages } from '../core/runtimes/claudeTranslate'
 import type { LiveUpdate } from '../shared/events'
 import type { ChatDelta } from '../shared/types'
-import { agentMd, demo, editOf, files, makeService, tmp } from './helpers'
+import { agentMd, demo, editOf, files, makeService, tmp, until } from './helpers'
 
 const cleanup: (() => void)[] = []
 afterEach(() => { for (const f of cleanup.splice(0)) f() })
@@ -32,11 +32,12 @@ describe('hooks do Claude Code', () => {
     await c.post({ ...sub, hook_event_name: 'SubagentStart' })
     expect(c.state('redator')).toMatchObject({ state: 'working', task: 'Rascunhar' })
     await c.post({ ...sub, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'u2', tool_input: { command: 'curl -H "Authorization: Bearer segredo123"' } })
-    await c.post({ ...sub, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: {} })
-    expect(c.state('redator').state).toBe('waiting')
+    const asked = c.post({ ...sub, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'curl -H "Authorization: Bearer segredo123"' } })
+    await until(() => c.state('redator').state === 'waiting')
     expect(c.svc.metrics(c.id).approvalsPending).toBe(1)
     await c.post({ ...sub, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'u2', tool_input: {}, tool_response: 'x' })
     expect(c.svc.metrics(c.id).approvalsPending).toBe(0)
+    expect((await asked).status).toBe(204) // respondido na janela do Claude Code: o ATLAS sai sem decidir
     expect(c.state('redator').state).toBe('working')
     await c.post({ ...sub, hook_event_name: 'SubagentStop', last_assistant_message: 'Rascunho pronto' })
     expect(c.state('redator').state).toBe('idle')

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { launch, wait } from './driver.mjs'
 const root = mkdtempSync(join(tmpdir(), 'atlas-demo-')), out = resolve(import.meta.dirname, '../docs/imagens'), frames = []; mkdirSync(out, { recursive: true }); mkdirSync(join(root, 'q'))
-const app = await launch({ data: join(root, 'dados'), port: 9361, width: 1440, height: 900 }), shot = n => app.shot(join(out, n + '.jpg'))
+const app = await launch({ semConta: true, data: join(root, 'dados'), port: 9361, width: 1440, height: 900 }), shot = n => app.shot(join(out, n + '.jpg'))
 try {
   await app.click('Criar empresa'); await app.click('Abrir demonstração'); await app.until(`document.querySelector('.big')`); await wait(500)
   await app.click('Continuar'); await app.click('Continuar'); await app.click('Continuar'); await wait(900); await shot('estilos')

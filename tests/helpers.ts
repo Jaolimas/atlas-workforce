@@ -12,3 +12,4 @@ export const agentMd = (name: string, extra = '') => `---\nname: ${name}\ndescri
 export function makeService(dir = tmp()) { const { db } = openDatabase(dir); return { dir, db, svc: new AtlasService(new Repository(db)) } }
 export const editOf = (p: CompanyProposal, style: OfficeStyle = 'startup', name = p.name): ProposalEdit => ({ name, description: p.description, style, departments: p.departments.map(({ name, managerKey, agentKeys }) => ({ name, managerKey, agentKeys })) })
 export function demo(svc: AtlasService, name = 'Demo', style: OfficeStyle = 'startup') { const id = svc.createDraft(); return svc.commit(id, editOf(svc.proposeDemo(id), style, name), null) }
+export async function until(f: () => unknown, ms = 4000) { for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 15))) if (f()) return; throw new Error('Tempo esgotado: ' + f) }

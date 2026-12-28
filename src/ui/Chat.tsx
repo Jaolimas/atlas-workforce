@@ -3,24 +3,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { ChatChannel, ChatMessage, CompanyProposal } from '../../shared/types'
 import { api, message } from '../api'
 import { attempt, useAtlas } from '../store'
+import { ConnectClaude } from './Connect'
 import { Prose } from './kit'
 
 export const MODELS: [string, string][] = [['claude-opus-5-6', 'Opus 5.6'], ['claude-sonnet-5-6', 'Sonnet 5.6'], ['claude-haiku-5-5', 'Haiku 5.5']]
 export const Spark = () => <svg className="spark" viewBox="0 0 24 24" aria-hidden><path d="M12 2v20M2 12h20M5 5l14 14M19 5 5 19" /></svg>
 interface Live { id: string; text: string; tool: string | null; partial?: boolean }
-
-export function ConnectClaude({ compact }: { compact?: boolean }) {
-  const [key, setKey] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
-  const go = async (k: string | null) => { setBusy(true); setError(null); try { useAtlas.setState({ claude: await api.claudeConnect(k) }); setKey('') } catch (e) { setError(message(e)) } setBusy(false) }
-  return <form className="connect" onSubmit={e => { e.preventDefault(); void go(key.trim()) }}>
-    {!compact && <><Spark /><h3>Conecte o Claude</h3><p>Converse sobre o que seus agentes estão fazendo. As respostas usam os dados desta empresa, e o Claude não pode alterar nada.</p></>}
-    <label>Chave da API<input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="sk-ant-…" autoComplete="off" spellCheck={false} aria-invalid={!!error} /></label>
-    {error && <p className="err" role="alert">{error}</p>}
-    <button className="btn primary" disabled={busy || key.trim().length < 20}>{busy ? 'Verificando…' : 'Conectar'}</button>
-    <button type="button" className="link" disabled={busy} onClick={() => void go(null)}>Usar as credenciais da API deste computador</button>
-    <small>A chave é cifrada pelo Windows e só é enviada à Anthropic. Crie uma em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>. O uso é cobrado pela API, separado de um plano do claude.ai. O Opus 5.6 exige retenção de dados por 30 dias.</small>
-  </form>
-}
 
 export function Conversation({ sessionId, channel, hints, onProposal }: { sessionId: string; channel: ChatChannel; hints: string[]; onProposal?: (p: CompanyProposal) => void }) {
   const claude = useAtlas(s => s.claude), [items, setItems] = useState<ChatMessage[] | null>(null), [live, setLive] = useState<Live | null>(null), [busy, setBusy] = useState(false), [text, setText] = useState(''), [files, setFiles] = useState<{ token: string; name: string }[]>([]), [error, setError] = useState<string | null>(null)

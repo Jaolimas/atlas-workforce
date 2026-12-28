@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 const wait = ms => new Promise(r => setTimeout(r, ms))
-export async function launch({ data, port = 9333, inspect, exe, width = 1440, height = 900, env = {} }) {
+export async function launch({ data, port = 9333, inspect, exe, width = 1440, height = 900, env = {}, semConta = false }) {
   mkdirSync(data, { recursive: true })
   const bin = exe ?? createRequire(import.meta.url)('electron'), root = resolve(import.meta.dirname, '..')
   const child = spawn(bin, [...(inspect ? [`--inspect=${inspect}`] : []), ...(exe ? [] : [root]), `--remote-debugging-port=${port}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], { env: { ...process.env, ATLAS_DATA_DIR: resolve(data), ELECTRON_RUN_AS_NODE: undefined, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -36,6 +36,7 @@ export async function launch({ data, port = 9333, inspect, exe, width = 1440, he
     close: async () => { const gone = child.exitCode !== null ? true : new Promise(r => child.once('exit', () => r(true))); cmd('Browser.close').catch(() => {}); if (!(await Promise.race([gone, wait(4000)]))) child.kill(); ws.close() },
   }
   await app.until(`!!document.querySelector('#root')?.firstElementChild`, 'interface montada')
+  if (semConta && await app.ev(`return !!document.querySelector('.first')`)) await app.click('Agora não')
   return app
 }
 export { existsSync, join, wait }

@@ -26,7 +26,7 @@ nsis:
   installerLanguages: [pt_BR, en_US]
   deleteAppDataOnUninstall: false
   artifactName: ATLAS-Setup-${version}.${ext}
-# Sem servidor de atualização por enquanto. Veja docs/DESENVOLVIMENTO.md para ligar.
+# A atualização é feita por core/updater.ts, sem electron-updater.
 publish: null
 # Fecha portas de entrada do executável: não roda como Node, não aceita --inspect e só carrega o pacote íntegro.
 electronFuses:

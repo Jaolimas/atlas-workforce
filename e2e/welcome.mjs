@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { launch, wait } from './driver.mjs'
 const root = mkdtempSync(join(tmpdir(), 'atlas-foto-')), project = join(root, 'Estudio'), names = []
 for (const d of ['criacao', 'produto', 'operacao']) for (let i = 1; i <= 9; i++) { const n = `${d}-${i}`, f = join(project, '.claude/agents', d, n + '.md'); names.push(n); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, `---\nname: ${n}\ndescription: Agente ${n}\n---\n`) }
-const app = await launch({ data: join(root, 'dados'), port: 9371, inspect: 9372, width: 1960, height: 1400 })
+const app = await launch({ semConta: true, data: join(root, 'dados'), port: 9371, inspect: 9372, width: 1960, height: 1400 })
 try {
   const [t] = await (await fetch('http://127.0.0.1:9372/json')).json(), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r))
   await new Promise(r => { ws.onmessage = r; ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `process.getBuiltinModule('module').createRequire(process.execPath)('electron').dialog.showOpenDialog=async()=>({canceled:false,filePaths:[${JSON.stringify(project)}]});0` } })) }); ws.close()

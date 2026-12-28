@@ -22,12 +22,12 @@ Os campos `atlas-*` são opcionais. Sem divisão declarada, todos ficam em um ú
 }
 ```
 
-**Tempo real:** hooks HTTP oficiais, gravados em `.claude/settings.local.json` com o seu clique. O ATLAS responde sempre com corpo vazio e nunca decide nada pelo Claude.
+**Tempo real:** hooks HTTP oficiais, gravados em `.claude/settings.local.json` com o seu clique. O ATLAS responde com corpo vazio, menos quando você aprova ou recusa um pedido. Ele nunca decide sozinho.
 
 **Histórico:** funções de leitura do Agent SDK.
 
 ## Chat
-SDK oficial da Anthropic, com chave da API ou credenciais da API já configuradas no computador. O modelo recebe só ferramentas de consulta. O login do claude.ai não é oferecido, porque aplicativos de terceiros não podem usá-lo.
+Pela conta do Claude, usando o Claude Code oficial instalado, ou pela API, com chave ou credenciais já configuradas no computador. O modelo recebe só ferramentas de consulta. Veja em [segurança](../SECURITY.md#login-com-a-conta-do-claude) a condição para distribuir o login com a conta.
 
 ## Outras ferramentas
-Qualquer programa local pode enviar eventos. Veja [EVENTOS.md](EVENTOS.md). Para uma origem nova dentro do ATLAS, implemente `AgentRuntime` (`core/runtimes/types.ts`), que tem só `start` e `stop`: um adaptador observa, não comanda.
+Qualquer programa local pode enviar eventos. Veja [EVENTOS.md](EVENTOS.md). Para uma origem nova dentro do ATLAS, implemente `AgentRuntime` (`core/runtimes/types.ts`), que tem só `start` e `stop`: um adaptador observa e, se o runtime pedir aprovação, entrega o pedido por `ctx.hold`.

@@ -98,6 +98,8 @@ export class Repository {
   openApproval(a: Approval) { this.db.prepare('INSERT OR IGNORE INTO approvals VALUES (?,?,?,?,?,?,?,?,?)').run(a.id, a.sessionId, a.agentId, a.title, a.description, a.context, a.status, a.createdAt, a.resolvedAt) }
   closeApproval(sid: string, id: string, status: Approval['status'], at: number) { this.db.prepare("UPDATE approvals SET status = ?, resolved_at = ? WHERE id = ? AND session_id = ? AND status = 'pending'").run(status, at, id, sid) }
   approvals(sid: string, limit = 200) { return (this.db.prepare("SELECT * FROM approvals WHERE session_id = ? ORDER BY status = 'pending' DESC, created_at DESC LIMIT ?").all(sid, limit) as Row[]).map(this.toApproval) }
+  approval(sid: string, id: string) { const r = this.db.prepare('SELECT * FROM approvals WHERE session_id = ? AND id = ?').get(sid, id) as Row | undefined; return r ? this.toApproval(r) : null }
+  eventPayload(sid: string, id: string) { const r = this.db.prepare('SELECT payload FROM events WHERE session_id = ? AND id = ?').get(sid, id) as Row | undefined; return r ? (JSON.parse(r.payload) as ActivityEvent['payload']) : null }
   pendingApprovals(sid: string) { return (this.db.prepare("SELECT COUNT(*) n FROM approvals WHERE session_id = ? AND status = 'pending'").get(sid) as Row).n as number }
 
   /** Ao reabrir, não dá para afirmar que o que estava rodando continua: marca como interrompido. */

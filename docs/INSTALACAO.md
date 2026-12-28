@@ -2,7 +2,7 @@
 
 Requer Windows 10 ou 11 de 64 bits e uma placa de vídeo com WebGL 2.
 
-1. Execute `ATLAS-Setup-0.1.0.exe`.
+1. Execute `ATLAS-Setup-0.2.0.exe`.
 2. Se aparecer o aviso do SmartScreen, é porque o instalador não é assinado. Confira se o arquivo veio de quem você confia, clique em **Mais informações** e em **Executar assim mesmo**.
 3. Escolha a pasta e conclua. A instalação vale para o seu usuário e não pede administrador.
 
@@ -18,5 +18,7 @@ Use **Aplicativos instalados** no Windows. Seus dados são mantidos; para apagá
 | "Tempo real desligado" | Clique em **Ligar tempo real** e inicie uma nova sessão do Claude Code no projeto |
 | Personagens não trabalham | Só há movimento de trabalho quando o Claude Code está ativo naquele projeto |
 | Imagem lenta | Em Configurações, escolha qualidade Baixa |
+| "O Claude Code não foi encontrado" | Instale o [Claude Code](https://code.claude.com/docs/en/setup) e clique em Verificar de novo |
+| Atualização diz que o repositório é privado | É preciso ter acesso ao repositório e estar com o GitHub CLI conectado (`gh auth login`) |
 | Chave recusada | Confira a chave e os créditos em platform.claude.com; planos do claude.ai são cobrados à parte |
 | O aplicativo não abre | Envie `logs\atlas.log` a quem mantém o projeto |

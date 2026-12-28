@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { ClaudeSessionInfo } from '../../shared/types'
+import { answerable, describeRequest } from '../approval'
 import { log } from '../logger'
 import { MAIN_KEY } from './claudeProject'
 import { HookTranslator, translateMessages } from './claudeTranslate'
@@ -38,9 +39,18 @@ export class ClaudeRuntime implements AgentRuntime {
   }
   stop() { this.stopped = true; if (this.timer) clearTimeout(this.timer) }
 
-  hook(body: unknown) {
+  /** Para um pedido de permissão, a resposta HTTP fica aberta até alguém decidir. Nos demais, devolve na hora, sem corpo. */
+  hook(body: any, closed: Promise<void>): Promise<object | null> | null {
     const events = this.translator.translate(body)
     if (events.length) this.ctx.emit('claude-hooks', events)
+    const id = body?.hook_event_name === 'PermissionRequest' ? events.find(e => e.type === 'approval.pending')?.payload.approvalId : null
+    if (!id || !answerable(String(body.tool_name))) return null
+    return new Promise(done => {
+      this.ctx.hold(id, describeRequest(String(body.tool_name), body.tool_input, typeof body.cwd === 'string' ? body.cwd : this.ctx.projectPath), d => done(d && {
+        hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: d.allow ? { behavior: 'allow' } : { behavior: 'deny', message: `A pessoa recusou este pedido no ATLAS.${d.note ? ` Motivo: ${d.note}` : ''}` } },
+      }))
+      void closed.then(() => this.ctx.drop(id))
+    })
   }
 
   private async tick(first = false) {
@@ -94,6 +104,8 @@ export class ClaudeRuntime implements AgentRuntime {
 // Hooks no projeto -----------------------------------------------------------------------------
 
 const HOOK_EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'PermissionDenied', 'SubagentStart', 'SubagentStop', 'Stop', 'StopFailure', 'SessionEnd']
+/** Segundos que o Claude espera por uma decisão no ATLAS. Depois disso, ele pergunta na própria janela. */
+const APPROVAL_WAIT = 3600
 const OURS = /^http:\/\/127\.0\.0\.1:\d+\/hooks\//
 const settingsPath = (project: string) => join(project, '.claude', 'settings.local.json')
 
@@ -118,7 +130,7 @@ export function setHooks(project: string, url: string | null) {
     if (!existsSync(file + '.atlas-backup')) copyFileSync(file, file + '.atlas-backup')
   }
   const hooks = stripOurs(current.hooks)
-  if (url) for (const e of HOOK_EVENTS) hooks[e] = [...(hooks[e] ?? []), { hooks: [{ type: 'http', url, timeout: 2 }] }]
+  if (url) for (const e of HOOK_EVENTS) hooks[e] = [...(hooks[e] ?? []), { hooks: [{ type: 'http', url, timeout: e === 'PermissionRequest' ? APPROVAL_WAIT : 2 }] }]
   if (Object.keys(hooks).length) current.hooks = hooks; else delete current.hooks
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, JSON.stringify(current, null, 2) + '\n')

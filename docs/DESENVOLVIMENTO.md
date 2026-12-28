@@ -22,9 +22,8 @@ Requer Node 24 ou mais novo.
 ## Mudar o banco
 Acrescente uma migração ao fim da lista em `core/db.ts`. Nunca altere uma já publicada.
 
-## Ligar as atualizações automáticas
-1. Defina `publish` em `electron-builder.yml`, por exemplo `{ provider: generic, url: https://seu-endereco }`.
-2. Aumente `version` em `package.json` e rode `npm run dist`.
-3. Publique o instalador, o `.blockmap` e o `latest.yml`.
+## Publicar uma atualização
+1. Aumente `version` em `package.json` e rode `npm run dist`.
+2. Crie no GitHub uma versão `vX.Y.Z` com o arquivo `ATLAS-Setup-X.Y.Z.exe`. Rascunhos e pré-lançamentos são ignorados pelo botão de atualização.
 
-Assine o instalador antes de distribuir ao público.
+`npm run e2e:conta` testa login, entrevista, aprovações e chat com a sua conta real do Claude e gasta um pouco do plano.

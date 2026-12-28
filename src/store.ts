@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ActivityEvent } from '../shared/events'
 import type { SessionSummary } from '../shared/ipc'
-import type { Agent, AgentStatus, Approval, ClaudeStatus, Metrics, Preferences, Snapshot } from '../shared/types'
+import type { Agent, AgentStatus, Approval, ClaudeStatus, Metrics, Preferences, Snapshot, UpdateState } from '../shared/types'
 import { DEFAULT_PREFS } from '../shared/types'
 import { api, message } from './api'
 import type { Diagnostics, ViewMode } from './engine/engine'
@@ -11,14 +11,14 @@ export interface Toast { id: number; text: string; tone: 'error' | 'info' }
 
 export interface State {
   ready: boolean; fatal: string | null
-  sessions: SessionSummary[]; prefs: Preferences; claude: ClaudeStatus | null; version: string
+  sessions: SessionSummary[]; prefs: Preferences; claude: ClaudeStatus | null; version: string; updater: UpdateState
   loading: boolean; snap: Snapshot | null
   agents: Map<string, Agent>; status: Record<string, AgentStatus>; metrics: Metrics | null; approvals: Approval[]; feed: ActivityEvent[]
   mode: ViewMode; floorId: string | null; section: Section | null; agentId: string | null; chat: boolean; settings: boolean
   draftId: string | null; camera: { moved: boolean; following: string | null }; diag: Diagnostics | null; toasts: Toast[]
 }
 export const useAtlas = create<State>()(() => ({
-  ready: false, fatal: null, sessions: [], prefs: DEFAULT_PREFS, claude: null, version: '', loading: false, snap: null, agents: new Map(), status: {}, metrics: null, approvals: [], feed: [],
+  ready: false, fatal: null, sessions: [], prefs: DEFAULT_PREFS, claude: null, version: '', updater: { state: 'idle' }, loading: false, snap: null, agents: new Map(), status: {}, metrics: null, approvals: [], feed: [],
   mode: 'building', floorId: null, section: null, agentId: null, chat: false, settings: false, draftId: null, camera: { moved: false, following: null }, diag: null, toasts: [],
 }))
 const set = useAtlas.setState, get = useAtlas.getState
@@ -31,8 +31,9 @@ export async function attempt<T>(fn: () => Promise<T>): Promise<T | undefined> {
 
 export async function boot() {
   try {
-    const [prefs, sessions, claude, info] = await Promise.all([api.prefs(), api.sessions(), api.claudeStatus(), api.appInfo()])
-    set({ prefs, sessions, claude, version: info.version })
+    const [prefs, sessions, claude, info, updater] = await Promise.all([api.prefs(), api.sessions(), api.claudeStatus(), api.appInfo(), api.updateState()])
+    set({ prefs, sessions, claude, version: info.version, updater })
+    api.on('claude', v => set({ claude: v })); api.on('updater', v => set({ updater: v }))
     if (info.recovered) toast(info.recovered, 'info')
     api.on('update', u => {
       const s = get(); if (s.snap?.session.id !== u.sessionId) return
