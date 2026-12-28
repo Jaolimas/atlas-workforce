@@ -21,7 +21,7 @@
 
 **Conexões.** `core/mcp/hub.ts` conecta aos servidores e repassa as ferramentas aos agentes por uma ponte no próprio processo, então o token não chega ao modelo. Conectores da conta do Claude são acionados pelo Claude Code.
 
-**Memória.** `core/memory.ts` garante um `MEMORY.md` para cada agente ao abrir a empresa.
+**Memória.** `core/memory.ts` garante um `MEMORY.md` para cada agente ao abrir a empresa. `core/company/sessionMemory.ts` guarda o de cada sessão, fora do projeto: anotações do Claude e conversa. A memória automática do Claude Code fica desligada nas ordens dadas pelo ATLAS, porque é uma só por pasta.
 
 **3D.** Cada andar custa três chamadas de desenho; a geometria é reaproveitada por modelo e número de mesas; personagens são instâncias com atlas de sprites. O motor pausa com a janela oculta.
 

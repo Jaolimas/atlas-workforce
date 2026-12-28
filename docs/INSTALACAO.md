@@ -7,7 +7,7 @@ Requer Windows 10 ou 11 de 64 bits e uma placa de vídeo com WebGL 2.
 3. Escolha a pasta e conclua. A instalação vale para o seu usuário e não pede administrador.
 
 ## Onde ficam os dados
-Em `%APPDATA%\ATLAS`: banco `atlas.db`, pasta `backups` (as cinco cópias mais recentes), pasta `logs` a chave cifrada `claude.key` e, em `conexoes`, as autorizações cifradas.
+Em `%APPDATA%\ATLAS`: banco `atlas.db`, pasta `backups` (as cinco cópias mais recentes), pasta `logs`, pasta `sessoes` (a memória de cada sessão), a chave cifrada `claude.key` e, em `conexoes`, as autorizações cifradas.
 
 ## Desinstalar
 Use **Aplicativos instalados** no Windows. Seus dados são mantidos; para apagá-los, exclua `%APPDATA%\ATLAS`.

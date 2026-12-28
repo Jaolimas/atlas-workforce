@@ -4,6 +4,8 @@
 
 ![Prédio completo, em modo de demonstração](docs/imagens/predio.jpg)
 
+**[Como o ATLAS funciona](docs/COMO-FUNCIONA.md)**: a explicação completa, da criação da empresa às permissões, com diagramas.
+
 As imagens e o [vídeo](docs/imagens/demonstracao.mp4) usam a demonstração embutida, com atividade simulada.
 
 ## Instalar
@@ -32,4 +34,6 @@ Com a conta, o uso conta no limite do seu plano, e o ATLAS mostra acima do préd
 `npm install`, `npm start`, `npm test`, `npm run e2e`, `npm run perf`, `npm run dist`. 
 
 ## Documentação
-[Instalação](docs/INSTALACAO.md), [desenvolvimento](docs/DESENVOLVIMENTO.md), [integrações](docs/INTEGRACOES.md), [eventos](docs/EVENTOS.md), [arquitetura](ARCHITECTURE.md), [segurança](SECURITY.md), [como contribuir](CONTRIBUTING.md) e [mudanças](CHANGELOG.md).
+[Como funciona](docs/COMO-FUNCIONA.md), [instalação](docs/INSTALACAO.md), [desenvolvimento](docs/DESENVOLVIMENTO.md), [integrações](docs/INTEGRACOES.md), [eventos](docs/EVENTOS.md), [arquitetura](ARCHITECTURE.md), [segurança](SECURITY.md), [como contribuir](CONTRIBUTING.md) e [mudanças](CHANGELOG.md).
+
+Projeto independente, sem vínculo com a Anthropic. Claude e Claude Code são marcas dela. Licença [MIT](LICENSE).
