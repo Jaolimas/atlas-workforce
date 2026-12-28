@@ -22,7 +22,7 @@ function blueprintDoc(p: CompanyProposal): string {
  * escreve agentes, roda uma vez, antes de a empresa existir, e nunca sobrescreve: se qualquer
  * arquivo de destino já existir, nada é gravado.
  */
-export function provisionProject(folder: string, p: CompanyProposal): string[] {
+export function provisionProject(folder: string, p: CompanyProposal, /** Skills que a pessoa enviou: a versão dela vale. */ own: ReadonlySet<string> = new Set()): string[] {
   const files = new Map<string, string>()
   const deptOf = (key: string) => p.departments.find(d => d.managerKey === key || d.agentKeys.includes(key))
   for (const a of p.agents) {
@@ -40,7 +40,7 @@ export function provisionProject(folder: string, p: CompanyProposal): string[] {
       '## Memória', '', 'Antes de começar, consulte sua memória. Ao terminar, registre aprendizados, erros e decisões que ajudem na próxima vez. Não registre senhas, chaves nem dados pessoais.', ''].join('\n')
     files.set(join('.claude', 'agents', slugify(d.name), `${a.key}.md`), `---\n${stringify(front)}---\n\n${body}`)
     files.set(join('.claude', 'agent-memory', a.key, 'MEMORY.md'), `# Memória de ${a.name}\n\nNenhum aprendizado registrado ainda.\n`)
-    for (const s of a.skills) files.set(join('.claude', 'skills', s.name, 'SKILL.md'), `---\n${stringify({ name: s.name, description: s.description, ...(s.tools.length ? { 'allowed-tools': s.tools.join(', ') } : {}) })}---\n\n# ${s.name}\n\n${s.description}\n`)
+    for (const s of a.skills) if (!own.has(s.name)) files.set(join('.claude', 'skills', s.name, 'SKILL.md'), `---\n${stringify({ name: s.name, description: s.description, ...(s.tools.length ? { 'allowed-tools': s.tools.join(', ') } : {}) })}---\n\n# ${s.name}\n\n${s.description}\n`)
   }
   if (p.agents.some(a => a.blueprint)) files.set(join('.atlas', 'blueprint.md'), blueprintDoc(p))
   files.set(join('.atlas', 'company.json'), JSON.stringify({ name: p.name, description: p.description, departments: p.departments.map(d => ({ name: d.name, manager: d.managerKey, agents: d.agentKeys })) }, null, 2) + '\n')

@@ -26,7 +26,8 @@
 - `.claude/settings.local.json` do projeto, só ao ligar o tempo real. Os avisos saem ao fechar o ATLAS ou remover a sessão. Na primeira vez, se o arquivo já existir, uma cópia fica em `settings.local.json.atlas-backup`.
 - Um projeto novo, na pasta que você escolher, quando a empresa nasce de uma entrevista ou conversa.
 - `.claude/agent-memory/<agente>/MEMORY.md` e a linha `memory: project` nos agentes do projeto que não têm memória. Agentes da sua pasta de usuário não são alterados.
-- Os documentos que você envia, copiados para `documentos/`, e o que os agentes produzem na pasta da empresa.
+- As skills da pasta que você escolher, copiadas para `.claude/skills/`. A cópia perde as permissões (`allowed-tools`) e os comandos automáticos (`hooks`), não leva arquivos ocultos, programas nem chaves, e nunca troca uma skill existente. O que a skill mandar fazer passa pelas mesmas aprovações.
+- Os documentos e links que você envia, copiados para `documentos/`, e o que os agentes produzem na pasta da empresa.
 
 ## Login com a conta do Claude
 O ATLAS abre o login do Claude Code oficial já instalado (`claude auth login`). A senha é digitada na página da Anthropic e a credencial fica no Claude Code. O ATLAS só pergunta se há login e qual é o plano; não lê, recebe nem grava a credencial, e descarta o e-mail. As chamadas passam pelo mesmo programa, sem alteração. Na entrevista, as ferramentas de arquivo e terminal ficam desligadas; no trabalho da empresa, seguem as regras de aprovação acima.

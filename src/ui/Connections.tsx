@@ -1,6 +1,8 @@
-import { Check, ChevronDown, ExternalLink, FileUp, FolderOpen, Plug, RefreshCw } from 'lucide-react'
+import { Check, ChevronDown, ExternalLink, FileUp, FolderOpen, FolderUp, Link2, Plug, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { CompanyProposal, ConnectionNeed, ConnectorInfo, NeedsReport } from '../../shared/types'
+import type { PickedDocument } from '../../shared/ipc'
+import { splitLinks } from '../../shared/links'
 import { api, message } from '../api'
 import { attempt, useAtlas } from '../store'
 import { Loading } from './kit'
@@ -44,16 +46,33 @@ export function Connections() {
     <p>Conecte os serviços que os agentes podem usar. Você entra na sua conta pelo navegador e as autorizações ficam cifradas neste computador.</p>
     {busy ? <p className="waiting"><span className="spin" />Um agente está vendo o que esta empresa precisa</p> : <button className="btn gap" onClick={() => void load(true)}><RefreshCw />{needs ? 'Analisar de novo' : 'Ver o que esta empresa precisa'}</button>}
     {error && <p className="err" role="alert">{error}</p>}
-    {needs && !busy && <><h3>Indicadas para esta empresa</h3>{wanted.length ? wanted.map(n => { const c = list.find(x => x.id === n.id); return c && <Connector key={c.id} c={c} sessionId={id} need={n} /> }) : <p className="quiet">Nenhuma conexão é necessária para o trabalho atual.</p>}{needs.documents.map(d => <p key={d.title} className="notice"><b>{d.title}</b><span>{d.reason} Envie pelo clipe da aba do Claude.</span></p>)}</>}
+    {needs && !busy && <><h3>Indicadas para esta empresa</h3>{wanted.length ? wanted.map(n => { const c = list.find(x => x.id === n.id); return c && <Connector key={c.id} c={c} sessionId={id} need={n} /> }) : <p className="quiet">Nenhuma conexão é necessária para o trabalho atual.</p>}{needs.documents.map(d => <p key={d.title} className="notice"><b>{d.title}</b><span>{d.reason} Envie pela aba do Claude: o clipe manda arquivos e o ícone ao lado manda uma pasta inteira.</span></p>)}</>}
     {groups.map(g => { const rest = list.filter(c => c.group === g && !wanted.some(n => n.id === c.id)); return rest.length > 0 && <section key={g}><h3>{g}</h3>{rest.map(c => <Connector key={c.id} c={c} sessionId={id} />)}</section> })}
   </div>
 }
 
-/** Botão que escolhe arquivos da pessoa e devolve os nomes aceitos. */
-export function FilePick({ send, done, children = 'Escolher arquivo' }: { send: (tokens: string[]) => Promise<string[] | void>; done?: string[]; children?: string }) {
+const Sent = ({ names }: { names: string[] }) => <ul className="sent" role="status">{names.map(n => <li key={n}><Check />{n}</li>)}</ul>
+/** Escolhe vários arquivos ou uma pasta inteira. `send` recebe os códigos e devolve o que a pergunta tem agora; sem códigos, limpa. */
+export function FilePick({ send, done, folder = false, clearable = true }: { send: (tokens: string[]) => Promise<string[] | void>; done?: string[]; folder?: boolean; clearable?: boolean }) {
   const [names, setNames] = useState<string[]>(done ?? []), [busy, setBusy] = useState(false)
-  const pick = async () => { setBusy(true); await attempt(async () => { const f = await api.pickDocuments(); if (f.length) setNames((await send(f.map(x => x.token))) ?? f.map(x => x.name)) }); setBusy(false) }
-  return <div className="filepick"><button type="button" className="btn" disabled={busy} onClick={() => void pick()}><FileUp />{names.length ? 'Trocar arquivo' : children}</button>{names.length > 0 && <span><Check />{names.join(', ')}</span>}</div>
+  const run = async (f: () => Promise<void>) => { setBusy(true); await attempt(f); setBusy(false) }
+  const pick = (from: () => Promise<PickedDocument[]>) => void run(async () => { const f = await from(); if (f.length) setNames((await send(f.map(x => x.token))) ?? f.map(x => (x.detail ? `${x.name} (${x.detail})` : x.name))) })
+  const one = <button key="a" type="button" className="btn" disabled={busy} onClick={() => pick(api.pickDocuments)}><FileUp />Escolher arquivos</button>, all = <button key="p" type="button" className="btn" disabled={busy} onClick={() => pick(api.pickFolder)}><FolderUp />Escolher pasta</button>
+  return <div className="filepick">{folder ? [all, one] : [one, all]}{names.length > 0 && clearable && <button type="button" className="link" disabled={busy} onClick={() => void run(async () => { await send([]); setNames([]) })}>Limpar</button>}
+    {names.length > 0 && <Sent names={names} />}</div>
+}
+/** Campo próprio para links. Aceita vários, separados por espaço ou por linha. */
+export function LinkField({ value, onChange, label, bad, onEnter }: { value: string; onChange: (v: string) => void; label: string; bad?: string | null; onEnter?: () => void }) {
+  return <label className="stack linkfield"><span><Link2 />{label}</span><textarea rows={1} inputMode="url" spellCheck={false} maxLength={6000} value={value} aria-invalid={!!bad} placeholder="https://" onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && onEnter) { e.preventDefault(); onEnter() } }} />{bad && <span className="err" role="alert">Isto não parece um link: {bad}</span>}</label>
+}
+export function LinkSend({ send, label = 'Ou cole um link' }: { send: (links: string[]) => Promise<unknown>; label?: string }) {
+  const [text, setText] = useState(''), [bad, setBad] = useState<string | null>(null), [busy, setBusy] = useState(false)
+  const go = () => { const r = splitLinks(text); setBad(r.bad); if (r.bad || !r.links.length || busy) return; setBusy(true); void attempt(async () => { await send(r.links); setText('') }).finally(() => setBusy(false)) }
+  return <div className="linksend"><LinkField label={label} value={text} bad={bad} onChange={v => { setText(v); setBad(null) }} onEnter={go} /><button type="button" className="btn" disabled={busy || !text.trim()} onClick={go}>Enviar link</button></div>
+}
+function NeedDocument({ draftId, i, d }: { draftId: string; i: number; d: { title: string; reason: string } }) {
+  const [names, setNames] = useState<string[]>([]), send = async (t: string[], l: string[]) => { const n = await api.interviewFiles(draftId, `doc${i}`, t, l); setNames(n); return n }, link = /\b(links?|url)\b/i.test(d.title)
+  return <article className="connector"><div className="connector-body"><b>{d.title}</b><p className="quiet">{d.reason}</p>{link ? names.length > 0 && <Sent names={names} /> : <FilePick key={names.join('|')} done={names} folder={/pasta|skill/i.test(d.title)} send={t => send(t, [])} />}<LinkSend label={link ? 'Cole o link aqui. Pode ser mais de um.' : undefined} send={l => send([], l)} /></div></article>
 }
 
 /** Etapa da criação: o que o agente de conexões concluiu ao ler a entrevista, uma conexão por vez. */
@@ -64,7 +83,7 @@ export function NeedsStep({ draftId, p }: { draftId: string; p: CompanyProposal 
   const first = n.items.find(i => { const c = list.find(x => x.id === i.id); return c && !on(c) })?.id, done = n.items.filter(i => { const c = list.find(x => x.id === i.id); return c && on(c) }).length
   return <div className="ask"><h1>{n.items.length || n.documents.length ? 'O que falta para a empresa funcionar' : 'A empresa já tem tudo o que precisa'}</h1>
     <p>{n.items.length || n.documents.length ? 'Estas são as contas e os documentos que os agentes vão usar. Você pode pular qualquer um e resolver depois.' : 'Pesquisa na web, navegador e arquivos já vêm prontos. Outras contas podem ser conectadas depois.'}</p>
-    {n.documents.map((d, i) => <article className="connector" key={d.title}><div className="connector-body"><b>{d.title}</b><p className="quiet">{d.reason}</p><FilePick send={t => api.interviewFiles(draftId, `doc${i}`, t)} /></div></article>)}
+    {n.documents.map((d, i) => <NeedDocument key={d.title} draftId={draftId} i={i} d={d} />)}
     {n.items.length > 0 && <p className="quiet" role="status">{done} de {n.items.length} conectadas</p>}
     {n.items.map(i => { const c = list.find(x => x.id === i.id); return c && <Connector key={`${c.id}${c.id === first}`} c={c} sessionId={draftId} need={i} start={c.id === first} /> })}</div>
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Card, CardReply, QuestionItem } from '../../shared/types'
 import { api } from '../api'
 import { attempt, useAtlas } from '../store'
-import { Connector, FilePick, useConnections } from './Connections'
+import { Connector, FilePick, LinkSend, useConnections } from './Connections'
 
 export function useCards(sessionId: string) {
   const [cards, setCards] = useState<Card[]>([])
@@ -14,7 +14,7 @@ export function CardView({ c, sessionId }: { c: Card; sessionId: string }) {
   const who = useAtlas(s => s.snap?.agents.find(a => a.key === c.agentKey)?.name), answer = (r: CardReply | null, t: string[] = []) => api.answerCard(sessionId, c.id, r, t), skip = <button className="link" onClick={() => void attempt(() => answer(null))}>Agora não</button>
   return <section className="card" aria-label="Pedido do agente">{who && <small className="quiet">{who} precisa de você</small>}
     {c.kind === 'question' ? <Questions list={c.questions} send={a => attempt(() => answer({ answers: a }))} skip={skip} />
-      : c.kind === 'document' ? <><b>{c.title}</b><p>{c.reason}</p><FilePick send={async t => { await answer({}, t) }} />{skip}</>
+      : c.kind === 'document' ? <><b>{c.title}</b><p>{c.reason}</p>{c.want === 'link' && <LinkSend label="Cole o link" send={l => answer({ links: l })} />}<FilePick folder={c.want === 'folder'} clearable={false} send={async t => { await answer({}, t) }} />{c.want !== 'link' && <LinkSend send={l => answer({ links: l })} />}{skip}</>
       : <Connect id={c.connector} sessionId={sessionId} reason={c.reason} done={() => void attempt(() => answer({}))} skip={skip} />}</section>
 }
 function Connect({ id, sessionId, reason, done, skip }: { id: string; sessionId: string; reason: string; done: () => void; skip: React.ReactNode }) {

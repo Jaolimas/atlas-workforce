@@ -1,5 +1,15 @@
 # Mudanças
 
+## 0.3.1, 28/12/2026
+- Envie uma pasta inteira na entrevista, no que falta para a empresa, nos pedidos dos agentes e na aba do Claude.
+- Se a pasta tem skills, todas são instaladas na empresa e os agentes passam a usá-las. As que já existem não são trocadas.
+- Links têm um campo próprio, que aceita vários e avisa quando o texto não é um link.
+- Dá para escolher vários arquivos na mesma pergunta.
+
+### Limitações conhecidas
+- Skills em arquivo `.zip` ou `.skill` não são abertas: envie a pasta descompactada.
+- Uma pasta tem limite de 3.000 itens e 300 MB, com até 20 MB por arquivo solto.
+
 ## 0.3.0, 28/12/2026
 - A aba do Claude comanda a empresa: aciona os agentes, grava documentos e mostra os pedidos de aprovação na própria conversa.
 - Modos Pedir aprovação e Autônomo, por empresa, com permissões que você pode lembrar e esquecer.

@@ -7,6 +7,7 @@ import { ChatService, type Attachment, type KeyStore } from '../core/chat/chat'
 import { ClaudeAccount, findClaude } from '../core/claude/account'
 import { Conductor } from '../core/company/conductor'
 import { canOpen, DOC_TYPES, listDocuments, locate, MAX_DOC, viewDocument } from '../core/company/documents'
+import { readFolder, summary } from '../core/company/folders'
 import { backupDatabase, openDatabase } from '../core/db'
 import { initLogger, log } from '../core/logger'
 import { ConnectionHub } from '../core/mcp/hub'
@@ -98,9 +99,13 @@ function registerApi(s: AtlasService, chat: ChatService, updater: Updater, recov
       return m
     },
     pickTextFiles: () => pick('Anexar arquivos de texto', ['txt', 'md', 'json', 'csv', 'yaml', 'yml', 'html', 'docx'], 1_000_000),
+    pickFolder: async () => {
+      const r = await dialog.showOpenDialog(win!, { title: 'Enviar uma pasta inteira', buttonLabel: 'Enviar pasta', properties: ['openDirectory', 'multiSelections'] })
+      return r.canceled ? [] : r.filePaths.slice(0, 10).map(p => { const detail = summary(readFolder(p)), token = randomUUID(), name = basename(p) || p; files.set(token, { name, path: p, kind: 'folder' }); return { token, name, size: 0, detail } })
+    },
     pickDocuments: () => pick('Enviar documentos', DOC_TYPES, MAX_DOC),
     company: async id => chat.company(id), autonomy: async (id, a) => { s.setAutonomy(id, a); return chat.company(id) }, forgetRules: async id => { s.forgetRules(id); return chat.company(id) },
-    cards: async id => conductor.cards(id), answerCard: async (id, card, reply, tokens) => conductor.answer(id, card, reply, taken(tokens)), interviewFiles: async (id, q, tokens) => chat.interviewFiles(id, q, taken(tokens)),
+    cards: async id => conductor.cards(id), answerCard: async (id, card, reply, tokens) => conductor.answer(id, card, reply, taken(tokens)), interviewFiles: async (id, q, tokens, links) => chat.interviewFiles(id, q, taken(tokens), links),
     routines: async id => conductor.routines(id), saveRoutine: async (id, r) => conductor.saveRoutine(id, r), removeRoutine: async (id, r) => conductor.removeRoutine(id, r),
     connections: async id => hub.list(id), connect: async (id, c, secret) => { if (!s.repo.session(id)) throw new UserError('Sessão não encontrada.'); void hub.connect(id, c, secret ?? undefined) }, connectCancel: async c => hub.cancel(c), useConnection: async (id, c, on) => hub.use(id, c, on), forgetConnection: async c => hub.remove(c),
     needs: async (id, run) => chat.needs(id, run), findNeeds: async id => chat.startNeeds(id),

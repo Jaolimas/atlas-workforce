@@ -7,9 +7,11 @@ import { z } from 'zod'
 import { EVENT_TYPES } from '../../shared/events'
 import type { AgentDraft, AgentModel, ChatChannel, ChatDelta, ChatMessage, ClaudeAccountInfo, ClaudeStatus, CompanyProposal, CompanyState, Interview, NeedsReport } from '../../shared/types'
 import { LIMITS, STATE_LABEL } from '../../shared/types'
+import { asLink } from '../../shared/links'
 import { ClaudeAccount, AccountError, explainAccount, type PlainTool } from '../claude/account'
-import type { Conductor, PickedFile } from '../company/conductor'
+import type { Conductor } from '../company/conductor'
 import { docxText } from '../company/documents'
+import { folderText, readFolder, summary, told as receivedText, type PickedFile } from '../company/folders'
 import { isDue } from '../company/routines'
 import { CATALOG } from '../mcp/catalog'
 import { blueprintPrompt, blueprintSchema, MAX_ROUNDS, needsPrompt, needsSchema, newInterview, roundPrompt, roundSchema, routingPrompt, routingSchema, transcript, type BlueprintDesign } from '../interview'
@@ -22,7 +24,7 @@ export type ChatModel = (typeof CHAT_MODELS)[number]
 
 /** Implementado no processo principal com o cofre do sistema operacional (DPAPI no Windows). */
 export interface KeyStore { get(): Promise<string | null>; set(key: string): Promise<void>; clear(): Promise<void> }
-export interface Attachment { name: string; path?: string; text?: string }
+export interface Attachment { name: string; path?: string; text?: string; kind?: PickedFile['kind'] }
 /** Texto de um anexo, para as conversas em que o Claude não abre arquivos. */
 export function attachmentText(f: Attachment): string | null {
   if (f.text !== undefined || !f.path) return f.text ?? null
@@ -251,8 +253,8 @@ export class ChatService {
     const client = this.mode() === 'account' ? await this.ready() : await this.client()
     const command = channel === 'consult' && this.commands(sessionId)
     let extra: string[]
-    if (command) { const saved = this.conductor!.receive(sessionId, files.filter(f => !!f.path) as PickedFile[]); extra = saved.length ? [`Arquivos enviados: ${saved.join(', ')}`] : [] }
-    else extra = files.map(f => { const t = attachmentText(f); if (!t) throw new UserError(`"${f.name}" não pode ser lido nesta conversa. Envie um arquivo de texto ou Word de até 1 MB.`); return `<arquivo nome=${JSON.stringify(f.name)}>\n${t}\n</arquivo>` })
+    if (command) { const picked = files.filter(f => !!f.path) as PickedFile[]; extra = picked.length ? [receivedText(this.conductor!.receive(sessionId, picked))] : [] }
+    else extra = files.map(f => { if (f.kind === 'folder') { const list = this.keep(sessionId, channel, f as PickedFile); return `<pasta nome=${JSON.stringify(f.name)}>\n${folderText(f.path!, !list)}\n</pasta>${list ? '\nEsta pasta será copiada para a empresa quando ela for criada.' : ''}` } const t = attachmentText(f); if (!t) throw new UserError(`"${f.name}" não pode ser lido nesta conversa. Envie um arquivo de texto ou Word de até 1 MB.`); return `<arquivo nome=${JSON.stringify(f.name)}>\n${t}\n</arquivo>` })
     if (this.running.has(slot)) throw new UserError('O Claude ainda está respondendo.')
     const abort = new AbortController()
     this.running.set(slot, abort)
@@ -341,11 +343,13 @@ export class ChatService {
     const i = this.interview(id), step = i.steps.at(-1)!, slot = `${id}/entrevista`
     if (i.steps.length === 1 && step.questions.some(q => ['q1', 'q4'].includes(q.id) && !answers[q.id]?.trim())) throw new UserError('Conte o que a empresa faz e escolha pelo menos uma área.')
     step.answers = Object.fromEntries(step.questions.map(q => [q.id, (answers[q.id] ?? '').trim()]))
+    const linked = step.questions.filter(q => q.document || q.link), found = linked.flatMap(q => step.answers![q.id].split('\n').filter(l => /^https?:\/\/\S+$/.test(l) && asLink(l)).map(l => ({ name: l, path: l, kind: 'link' as const, q: q.id })))
+    if (linked.length) this.svc.repo.setSetting(`documentos:${id}`, [...this.docs(id).filter(d => d.kind !== 'link' || !linked.some(q => q.id === d.q)), ...found])
     this.save(id, i) // guardado antes de chamar o Claude: uma falha não perde o que foi escrito
     let done = finish || i.steps.length >= MAX_ROUNDS
     if (!done) {
       const r = await this.ask({ schema: roundSchema, slot, model: 'claude-sonnet-5-6', effort: 'low', system: roundPrompt, prompt: `${this.told(id, i)}\n\nEsta será a etapa ${i.steps.length + 1} de no máximo ${MAX_ROUNDS}.` })
-      const n = i.steps.length + 1, questions = r.perguntas.slice(0, 5).map((q, k) => ({ id: `e${n}q${k + 1}`, text: q.pergunta, hint: q.ajuda.trim() || null, document: q.documento, options: [...new Set(q.opcoes.map(o => o.trim()).filter(Boolean))].slice(0, 6), multi: q.varias }))
+      const n = i.steps.length + 1, questions = r.perguntas.slice(0, 5).map((q, k) => ({ id: `e${n}q${k + 1}`, text: q.pergunta, hint: q.ajuda.trim() || null, document: q.documento, link: q.link || /\b(links?|url)\b/i.test(q.pergunta), options: [...new Set(q.opcoes.map(o => o.trim()).filter(Boolean))].slice(0, 6), multi: q.varias }))
       done = r.completo || !questions.length
       if (!done) return { interview: this.save(id, { ...i, steps: [...i.steps, { title: r.titulo || 'Mais detalhes', summary: r.resumo, questions, answers: null }] }), proposal: null }
     }
@@ -357,11 +361,18 @@ export class ChatService {
   }
 
   private docs(id: string) { return this.svc.repo.setting<(PickedFile & { q: string })[]>(`documentos:${id}`) ?? [] }
-  private told(id: string, i: Interview) { return transcript(i, this.docs(id).map(d => ({ name: d.name, text: attachmentText(d) }))) }
+  private told(id: string, i: Interview) { return transcript(i, this.docs(id).filter(d => d.kind !== 'link').map(d => { if (d.kind !== 'folder') return { name: d.name, text: attachmentText(d) }; try { return { name: `Pasta ${d.name}`, text: folderText(d.path, false) } } catch { return { name: `Pasta ${d.name}`, text: null } } })) }
+  /** Pasta enviada enquanto a empresa é desenhada na conversa: guarda para copiar na criação. */
+  private keep(id: string, channel: ChatChannel, f: PickedFile): boolean {
+    if (channel !== 'design') return false
+    this.svc.repo.setSetting(`documentos:${id}`, [...this.docs(id).filter(d => d.path !== f.path), { name: f.name, path: f.path, kind: f.kind, q: 'conversa' }]); return true
+  }
   /** Arquivos escolhidos numa pergunta da entrevista. São copiados para a empresa quando ela for criada. */
-  interviewFiles(id: string, q: string, files: PickedFile[]): string[] {
-    if (!(/^doc\d$/.test(q) && this.svc.proposal(id)?.needs) && !this.interview(id).steps.at(-1)!.questions.some(x => x.id === q && x.document)) throw new UserError('Esta pergunta não recebe arquivos.')
-    this.svc.repo.setSetting(`documentos:${id}`, [...this.docs(id).filter(d => d.q !== q), ...files.slice(0, 5).map(f => ({ ...f, q }))]); return files.slice(0, 5).map(f => f.name)
+  interviewFiles(id: string, q: string, files: PickedFile[], links: string[] = []): string[] {
+    if (!(/^doc\d$/.test(q) && this.svc.proposal(id)?.needs) && !this.interview(id).steps.at(-1)!.questions.some(x => x.id === q && (x.document || x.link))) throw new UserError('Esta pergunta não recebe arquivos.')
+    const now = this.docs(id).filter(d => d.q === q), all = files.length || links.length ? [...now, ...[...files, ...links.map(l => ({ name: l, path: l, kind: 'link' as const }))].filter(f => !now.some(d => d.path === f.path)).map(f => ({ name: f.name, path: f.path, kind: f.kind, q }))] : []
+    if (all.length > 20) throw new UserError('Uma pergunta recebe até 20 itens. Reúna os arquivos em uma pasta e envie a pasta.')
+    this.svc.repo.setSetting(`documentos:${id}`, [...this.docs(id).filter(d => d.q !== q), ...all]); return all.map(d => (d.kind === 'folder' ? `${d.name} (${summary(readFolder(d.path))})` : d.name))
   }
 
   // Agente de conexões: lê a entrevista e aplica a skill conexao-mcp ------------------------------

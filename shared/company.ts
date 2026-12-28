@@ -5,8 +5,8 @@ export interface CompanyState { command: boolean; reason: string | null; running
 
 export interface QuestionItem { question: string; header: string; options: { label: string; description: string }[]; multi: boolean }
 /** Pedido que aparece na conversa e espera a pessoa. */
-export type Card = { id: string; agentKey: string } & ({ kind: 'question'; questions: QuestionItem[] } | { kind: 'document'; title: string; reason: string } | { kind: 'connection'; connector: string; reason: string })
-export interface CardReply { answers?: Record<string, string>; files?: string[] }
+export type Card = { id: string; agentKey: string } & ({ kind: 'question'; questions: QuestionItem[] } | { kind: 'document'; title: string; reason: string; want: 'file' | 'folder' | 'link' } | { kind: 'connection'; connector: string; reason: string })
+export interface CardReply { answers?: Record<string, string>; links?: string[]; /** Preenchido pelo ATLAS com o que foi guardado. */ note?: string }
 
 /** Um trecho que alguém está escrevendo. `live` só é verdadeiro quando o texto chega letra por letra. */
 export interface WorkItem { id: string; agentKey: string; kind: 'message' | 'file'; path: string | null; text: string; state: 'writing' | 'waiting' | 'done' | 'failed'; at: number }

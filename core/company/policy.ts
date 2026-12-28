@@ -1,6 +1,7 @@
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Autonomy } from '../../shared/types'
+import { parseFrontmatter } from '../runtimes/claudeProject'
 
 export interface Verdict { action: 'allow' | 'ask'; /** Regra que a pessoa pode guardar para não ser perguntada de novo. */ rule?: { key: string; label: string } }
 const host = (u: unknown) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.hostname.toLowerCase() : null } catch { return null } }
@@ -23,6 +24,12 @@ export function ownDocument(root: string, path: unknown): boolean {
   } catch { return false }
 }
 
+/** Consultar uma skill da empresa é só ler instruções, desde que ela não traga permissões ou comandos próprios. */
+function plainSkill(root: string, name: unknown): boolean {
+  if (typeof name !== 'string' || !/^[\p{L}\p{N}_-]+$/u.test(name)) return false
+  try { const fm = parseFrontmatter(readFileSync(join(root, '.claude', 'skills', name, 'SKILL.md'), 'utf8')); return !!fm && fm.data.name === name && !Object.keys(fm.data).some(k => /^(allowed[-_]tools|hooks|shell)$/i.test(k)) } catch { return false }
+}
+
 /**
  * Decide o que passa sem perguntar. Na dúvida, pergunta.
  * "auto" libera o trabalho dentro da pasta da empresa e a leitura da web e das conexões;
@@ -31,6 +38,7 @@ export function ownDocument(root: string, path: unknown): boolean {
 export function judge(tool: string, input: Record<string, unknown>, o: { root: string; autonomy: Autonomy; rules: string[]; readOnly: (tool: string) => boolean; safeClick: (ref: unknown) => boolean; /** Página aberta no navegador. */ page?: string }): Verdict {
   const auto = o.autonomy === 'auto', remember = (key: string, label: string): Verdict => (o.rules.includes(key) ? { action: 'allow' } : { action: 'ask', rule: { key, label } }), allow: Verdict = { action: 'allow' }, ask: Verdict = { action: 'ask' }
   if (tool.startsWith('mcp__atlas__')) return tool === 'mcp__atlas__criar_rotina' || tool === 'mcp__atlas__remover_rotina' ? ask : allow
+  if (tool === 'Skill') return plainSkill(o.root, input.skill) ? allow : ask
   if (tool === 'WebSearch') return auto ? allow : remember('busca', 'pesquisas na web')
   if (tool === 'WebFetch' || tool === 'mcp__navegador__abrir') {
     const h = host(input.url)

@@ -1,6 +1,7 @@
-import { ArrowUp, Eraser, Paperclip, Square, X } from 'lucide-react'
+import { ArrowUp, Eraser, FolderUp, Paperclip, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChatChannel, ChatMessage, CompanyProposal, CompanyState } from '../../shared/types'
+import type { PickedDocument } from '../../shared/ipc'
 import { api, message } from '../api'
 import { attempt, useAtlas, type WorkTab } from '../store'
 import { Pending } from './Approvals'
@@ -13,7 +14,7 @@ export const Spark = () => <svg className="spark" viewBox="0 0 24 24" aria-hidde
 interface Live { id: string; text: string; tool: string | null; partial?: boolean }
 
 export function Conversation({ sessionId, channel, hints, onProposal, company }: { sessionId: string; channel: ChatChannel; hints: string[]; onProposal?: (p: CompanyProposal) => void; company?: CompanyState | null }) {
-  const claude = useAtlas(s => s.claude), [items, setItems] = useState<ChatMessage[] | null>(null), [live, setLive] = useState<Live | null>(null), [busy, setBusy] = useState(false), [text, setText] = useState(''), [files, setFiles] = useState<{ token: string; name: string }[]>([]), [error, setError] = useState<string | null>(null)
+  const claude = useAtlas(s => s.claude), [items, setItems] = useState<ChatMessage[] | null>(null), [live, setLive] = useState<Live | null>(null), [busy, setBusy] = useState(false), [text, setText] = useState(''), [files, setFiles] = useState<PickedDocument[]>([]), [error, setError] = useState<string | null>(null)
   const end = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), stick = useRef(true), area = useRef<HTMLTextAreaElement>(null)
   const cards = useCards(sessionId), asks = useAtlas(s => s.approvals), pending = channel === 'consult' ? asks.filter(a => a.status === 'pending' && a.request?.inside).sort((a, b) => a.createdAt - b.createdAt) : [], ids = pending.map(a => a.id).join(), [steady, setSteady] = useState('')
   useEffect(() => { const t = setTimeout(() => setSteady(ids), 500); return () => clearTimeout(t) }, [ids])
@@ -30,6 +31,7 @@ export function Conversation({ sessionId, channel, hints, onProposal, company }:
     else if (d.kind === 'done' || d.kind === 'error') void reload().then(() => { setLive(null); setBusy(false); area.current?.focus() })
   }) }, [sessionId, channel, reload]) // eslint-disable-line
   useLayoutEffect(() => { if (stick.current) end.current?.scrollIntoView({ block: 'end' }) }, [items, live, cards, ids])
+  const attach = (from: () => Promise<PickedDocument[]>) => void attempt(async () => { const f = await from(); setFiles(x => [...x, ...f].slice(0, 10)) })
   const send = async (value = text) => {
     if (busy || (!value.trim() && !files.length)) return
     const sent = files; setBusy(true); setError(null); setText(''); setFiles([]); stick.current = true
@@ -46,9 +48,10 @@ export function Conversation({ sessionId, channel, hints, onProposal, company }:
       {error && <p className="err" role="alert">{error}</p>}<div ref={end} />
     </div>
     <form className="composer" onSubmit={e => { e.preventDefault(); void send() }}>
-      {files.length > 0 && <div className="chips">{files.map(f => <span key={f.token}>{f.name}<button type="button" onClick={() => setFiles(x => x.filter(y => y !== f))} aria-label={`Remover ${f.name}`}><X /></button></span>)}</div>}
+      {files.length > 0 && <div className="chips">{files.map(f => <span key={f.token}>{f.name}{f.detail && <small className="quiet">{f.detail}</small>}<button type="button" onClick={() => setFiles(x => x.filter(y => y !== f))} aria-label={`Remover ${f.name}`}><X /></button></span>)}</div>}
       <textarea ref={area} value={text} onChange={e => setText(e.target.value)} rows={2} placeholder="Escreva uma mensagem" aria-label="Mensagem" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} />
-      <div><button type="button" className="icon" onClick={() => void attempt(async () => { const f = await (company?.command ? api.pickDocuments() : api.pickTextFiles()); setFiles(x => [...x, ...f].slice(0, 10)) })} title="Anexar arquivo" aria-label="Anexar arquivo"><Paperclip /></button>
+      <div><button type="button" className="icon" onClick={() => attach(company?.command ? api.pickDocuments : api.pickTextFiles)} title="Anexar arquivos" aria-label="Anexar arquivos"><Paperclip /></button>
+        <button type="button" className="icon" onClick={() => attach(api.pickFolder)} title="Anexar uma pasta inteira, como a de skills" aria-label="Anexar pasta"><FolderUp /></button>
         <button type="button" className="icon" disabled={busy || !items?.length} onClick={() => void attempt(async () => { await api.chatClear(sessionId, channel); await reload() })} title="Limpar conversa" aria-label="Limpar conversa"><Eraser /></button>
         <select value={claude.model} disabled={busy} onChange={e => void attempt(async () => useAtlas.setState({ claude: await api.claudeModel(e.target.value) }))} aria-label="Modelo">{MODELS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
         {busy ? <button type="button" className="send" onClick={() => void api.chatCancel(sessionId, channel)} title="Parar" aria-label="Parar"><Square /></button> : <button className="send" disabled={!text.trim() && !files.length} title="Enviar (Enter)" aria-label="Enviar"><ArrowUp /></button>}</div>

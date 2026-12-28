@@ -37,7 +37,7 @@ function responsibilities(body: string): string[] {
   return [...body.matchAll(/^\s*(?:[-*]|\d+\.)\s+(.{8,160})$/gm)].slice(0, 6).map(m => m[1].replace(/[*_`]/g, '').trim())
 }
 
-function readSkills(project: string): Map<string, AgentSkill> {
+export function readSkills(project: string): Map<string, AgentSkill> {
   const out = new Map<string, AgentSkill>()
   for (const [dir, origin] of [[join(claudeHome(), 'skills'), 'usuário'], [join(project, '.claude', 'skills'), 'projeto']] as const)
     for (const f of walk(dir, n => n === 'SKILL.md', 2)) {

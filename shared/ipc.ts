@@ -4,7 +4,7 @@ import type { AgentMemory, AgentModel, Approval, ApprovalDecision, Autonomy, Bro
 export type SessionSummary = Session & { name: string | null; agents: number }
 export interface CommitInput { name: string; description: string; style: OfficeStyle; departments: { name: string; managerKey: string | null; agentKeys: string[] }[]; models?: Record<string, AgentModel> }
 
-export interface PickedDocument { token: string; name: string; size: number }
+export interface PickedDocument { token: string; name: string; size: number; /** O que há dentro, quando é uma pasta. */ detail?: string }
 export interface RoutineInput { id: string | null; title: string; time: string; prompt: string; on: boolean }
 
 /**
@@ -58,13 +58,16 @@ export interface AtlasApi {
 
   /** Arquivos que a pessoa escolhe para a empresa. A interface recebe só um código e o nome. */
   pickDocuments(): Promise<PickedDocument[]>
+  /** Uma ou mais pastas inteiras, como a pasta de skills. */
+  pickFolder(): Promise<PickedDocument[]>
 
   company(id: string): Promise<CompanyState>
   autonomy(id: string, mode: Autonomy): Promise<CompanyState>
   forgetRules(id: string): Promise<CompanyState>
   cards(id: string): Promise<Card[]>
   answerCard(id: string, cardId: string, reply: CardReply | null, fileTokens: string[]): Promise<void>
-  interviewFiles(draftId: string, question: string, fileTokens: string[]): Promise<string[]>
+  /** Soma arquivos, pastas e links à resposta. Sem nenhum deles, limpa. Devolve o que a pergunta tem agora. */
+  interviewFiles(draftId: string, question: string, fileTokens: string[], links: string[]): Promise<string[]>
   routines(id: string): Promise<Routine[]>
   saveRoutine(id: string, r: RoutineInput): Promise<Routine[]>
   removeRoutine(id: string, routineId: string): Promise<Routine[]>
@@ -100,5 +103,5 @@ export interface AtlasApi {
 }
 export interface AtlasEvents { update: LiveUpdate; sessions: null; chat: ChatDelta; proposal: { draftId: string; proposal: CompanyProposal }; loginUrl: string; claude: ClaudeStatus; updater: UpdateState; cards: { sessionId: string; cards: Card[] }; work: { sessionId: string; item: WorkItem }; browser: { sessionId: string; state: BrowserState }; connections: null }
 
-export const CHANNELS = ['sessions', 'createDraft', 'removeSession', 'snapshot', 'events', 'tasks', 'approvals', 'memory', 'decide', 'interview', 'interviewAnswer', 'interviewBack', 'interviewCancel', 'routeModels', 'pickProject', 'proposeFromClaudeSession', 'rescanProject', 'proposeDemo', 'proposal', 'suggestDepartments', 'commit', 'claudeSessions', 'setHooks', 'endpoint', 'claudeStatus', 'claudeAccount', 'claudeLogin', 'claudeLoginCancel', 'claudeConnect', 'claudeDisconnect', 'claudeModel', 'chatHistory', 'chatSend', 'chatCancel', 'chatClear', 'pickTextFiles', 'pickDocuments', 'company', 'autonomy', 'forgetRules', 'cards', 'answerCard', 'interviewFiles', 'routines', 'saveRoutine', 'removeRoutine', 'connections', 'connect', 'connectCancel', 'useConnection', 'forgetConnection', 'needs', 'findNeeds', 'work', 'documents', 'viewDocument', 'openDocument', 'showDocument', 'browser', 'browserGo', 'browserFrame', 'updateState', 'updateCheck', 'updateDownload', 'updateInstall', 'prefs', 'setPrefs', 'openLogs', 'appInfo'] as const satisfies readonly (keyof AtlasApi)[]
+export const CHANNELS = ['sessions', 'createDraft', 'removeSession', 'snapshot', 'events', 'tasks', 'approvals', 'memory', 'decide', 'interview', 'interviewAnswer', 'interviewBack', 'interviewCancel', 'routeModels', 'pickProject', 'proposeFromClaudeSession', 'rescanProject', 'proposeDemo', 'proposal', 'suggestDepartments', 'commit', 'claudeSessions', 'setHooks', 'endpoint', 'claudeStatus', 'claudeAccount', 'claudeLogin', 'claudeLoginCancel', 'claudeConnect', 'claudeDisconnect', 'claudeModel', 'chatHistory', 'chatSend', 'chatCancel', 'chatClear', 'pickTextFiles', 'pickDocuments', 'pickFolder', 'company', 'autonomy', 'forgetRules', 'cards', 'answerCard', 'interviewFiles', 'routines', 'saveRoutine', 'removeRoutine', 'connections', 'connect', 'connectCancel', 'useConnection', 'forgetConnection', 'needs', 'findNeeds', 'work', 'documents', 'viewDocument', 'openDocument', 'showDocument', 'browser', 'browserGo', 'browserFrame', 'updateState', 'updateCheck', 'updateDownload', 'updateInstall', 'prefs', 'setPrefs', 'openLogs', 'appInfo'] as const satisfies readonly (keyof AtlasApi)[]
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }

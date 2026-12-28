@@ -51,7 +51,7 @@ export type AgentModel = 'haiku' | 'sonnet' | 'opus'
 export const AGENT_MODELS: AgentModel[] = ['haiku', 'sonnet', 'opus']
 /** Trabalho do agente de roteamento de modelos, que roda em segundo plano durante a criação. */
 export interface Routing { status: 'running' | 'done' | 'error'; reasons: Record<string, string>; avoid: string[]; savings: string[]; error: string | null }
-export interface InterviewQuestion { id: string; text: string; hint: string | null; options: string[]; multi: boolean; /** A resposta é um arquivo, como um currículo. */ document?: boolean }
+export interface InterviewQuestion { id: string; text: string; hint: string | null; options: string[]; multi: boolean; /** A resposta é um arquivo ou uma pasta, como um currículo. */ document?: boolean; /** A resposta é um ou mais links. */ link?: boolean }
 export interface InterviewStep { title: string; summary: string | null; questions: InterviewQuestion[]; answers: Record<string, string> | null }
 export interface Interview { steps: InterviewStep[]; maxSteps: number }
 export interface DepartmentDraft { name: string; basis: string; agentKeys: string[]; managerKey: string | null; managerBasis: ManagerBasis | null }

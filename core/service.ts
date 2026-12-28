@@ -1,18 +1,18 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assignSeeds } from '../shared/appearance'
 import type { ActivityEvent, EventQuery, LiveUpdate } from '../shared/events'
 import type { Autonomy, Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, Snapshot, WorkItem } from '../shared/types'
 import { LIMITS, officeModelFor } from '../shared/types'
-import { storeDocument } from './company/documents'
+import { receiveInto, skillsIn, type PickedFile } from './company/folders'
 import { WorkLog } from './company/work'
 import { UserError } from './errors'
 import { log, redact } from './logger'
 import { ensureMemory } from './memory'
 import { provisionProject } from './provision'
 import { Repository, type SessionRow } from './repository'
-import { discoverProject, MAIN_KEY, readMemory } from './runtimes/claudeProject'
+import { discoverProject, MAIN_KEY, readMemory, readSkills } from './runtimes/claudeProject'
 import { ClaudeRuntime, setHooks } from './runtimes/claudeRuntime'
 import { DemoRuntime, GenericRuntime, demoProposal } from './runtimes/demo'
 import { IngestServer, type ExternalEvent } from './runtimes/ingestServer'
@@ -130,9 +130,14 @@ export class AtlasService {
     let projectPath = base.projectPath
     if (base.runtime === 'claude' && !projectPath) {
       if (!folder) throw new UserError('Escolha a pasta onde o projeto da empresa será criado.')
+      const sent = this.repo.setting<PickedFile[]>(`documentos:${id}`) ?? []
       try {
-        provisionProject(folder, { ...base, agents: base.agents.map(a => ({ ...a, model: edit.models?.[a.key] ?? a.model })), name: edit.name, description: edit.description, departments: edit.departments.map(d => ({ ...d, basis: '', managerBasis: null })) })
+        provisionProject(folder, { ...base, agents: base.agents.map(a => ({ ...a, model: edit.models?.[a.key] ?? a.model })), name: edit.name, description: edit.description, departments: edit.departments.map(d => ({ ...d, basis: '', managerBasis: null })) }, new Set(skillsIn(sent).map(s => s.name)))
       } catch (e) { throw new UserError(e instanceof Error ? e.message : 'Falha ao criar o projeto.') }
+      if (sent.length) try {
+        const r = receiveInto(folder, sent)
+        if (r.links.length) { mkdirSync(join(folder, 'documentos'), { recursive: true }); writeFileSync(join(folder, 'documentos', 'links.md'), `# Links enviados\n\n${r.links.map(l => `- ${l}`).join('\n')}\n`, { flag: 'wx' }) }
+      } catch (e) { log('warn', 'Envios da entrevista não copiados', e) }
       // Relê do disco: a empresa cadastrada é exatamente o que existe no projeto.
       const found = discoverProject(folder)
       projectPath = found.projectPath
@@ -169,12 +174,15 @@ export class AtlasService {
     this.repo.setSetting(`interview:${id}`, null)
     this.open({ ...draft, status: 'active', runtime: base.runtime, projectPath })
     if (base.needs?.status === 'done') this.repo.setSetting(`necessidades:${id}`, base.needs)
-    if (projectPath) for (const d of this.repo.setting<{ name: string; path: string }[]>(`documentos:${id}`) ?? []) try { storeDocument(join(projectPath, 'documentos'), d.path) } catch (e) { log('warn', 'Documento da entrevista não copiado', e) }
     this.repo.setSetting(`documentos:${id}`, null)
     this.setPrefs({ activeSessionId: id })
     this.onSessions()
     return this.snapshot(id)
   }
+
+  /** A sessão principal do Claude Code enxerga todas as skills do projeto, inclusive as que chegaram depois. */
+  private withSkills(project: string, agents: Agent[]): Agent[] { const all = [...readSkills(project).values()].filter(s => s.origin.startsWith('projeto')); return agents.map(a => (a.key === MAIN_KEY ? { ...a, skills: all } : a)) }
+  reloadSkills(id: string) { const l = this.need(id); if (!l.row.projectPath) return; l.agents = this.withSkills(l.row.projectPath, l.agents); l.byKey = new Map(l.agents.map(a => [a.key, a])); this.onSessions() }
 
   // Tempo real ---------------------------------------------------------------------------------
   private makeRuntime(kind: RuntimeKind): AgentRuntime {
@@ -183,7 +191,7 @@ export class AtlasService {
   private open(row: SessionRow) {
     this.repo.closeDangling(row.id, Date.now())
     this.repo.db.prepare('DELETE FROM events WHERE session_id = ? AND ts < ?').run(row.id, Date.now() - 180 * 86_400_000)
-    const stored = this.repo.agents(row.id), agents = row.runtime === 'claude' && row.projectPath && existsSync(row.projectPath) ? ensureMemory(row.projectPath, stored) : stored, last = this.repo.lastEventAt(row.id), tracker = new StateTracker()
+    const stored = this.repo.agents(row.id), agents = row.runtime === 'claude' && row.projectPath && existsSync(row.projectPath) ? this.withSkills(row.projectPath, ensureMemory(row.projectPath, stored)) : stored, last = this.repo.lastEventAt(row.id), tracker = new StateTracker()
     for (const a of agents) tracker.register(a.id, 'disconnected', last.get(a.id) ?? null)
     const l: Live = {
       row, agents, byKey: new Map(agents.map(a => [a.key, a])), tracker, runtime: this.makeRuntime(row.runtime), queue: [], dirty: new Map(), held: new Map(), touched: false,
