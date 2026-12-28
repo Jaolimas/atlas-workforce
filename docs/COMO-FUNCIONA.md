@@ -7,7 +7,7 @@ O ATLAS transforma agentes de IA em uma empresa que você vê e comanda. Você e
 ## A ideia geral
 
 ```mermaid
-flowchart LR
+flowchart TB
   Voce["Você"] -->|escreve um pedido| Chat["Aba do Claude"]
   Chat --> Coord["Claude, que coordena"]
   Coord -->|passa tarefas| Agentes["Agentes da empresa"]
