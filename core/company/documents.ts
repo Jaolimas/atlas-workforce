@@ -1,28 +1,38 @@
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import type { DocumentInfo, DocumentView } from '../../shared/types'
 import { UserError } from '../errors'
+import { mediaKind } from './media'
 
 export const DOC_TYPES = ['pdf', 'docx', 'txt', 'md', 'csv', 'json', 'yaml', 'yml', 'html', 'png', 'jpg', 'jpeg', 'webp', 'xlsx', 'pptx']
 export const MAX_DOC = 20_000_000
-const TEXT = /\.(txt|csv|tsv|json|ya?ml|xml|log|css|js|jsx|mjs|ts|tsx|py|sql|toml|ini|svg|tex|srt)$/i, IMAGE: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
-const OPENABLE = /\.(pdf|docx?|xlsx?|pptx?|odt|ods|txt|md|csv|png|jpe?g|webp|gif)$/i
-const SKIP = new Set(['node_modules', 'dist', 'build', 'release', 'target', 'venv', '__pycache__']), MAX_FILES = 400
+const TEXT = /\.(txt|csv|tsv|json|ya?ml|xml|log|css|js|jsx|mjs|ts|tsx|py|sql|toml|ini|svg|tex|srt|vtt)$/i
+const OPENABLE = /\.(pdf|docx?|xlsx?|pptx?|odt|ods|txt|md|csv|png|jpe?g|webp|gif|avif|bmp|mp3|wav|m4a|aac|og[ag]|opus|flac|mp4|m4v|mov|webm|mkv|avi)$/i
+const SKIP = new Set(['node_modules', 'dist', 'build', 'release', 'target', 'venv', '__pycache__'])
 
-/** Arquivos de trabalho da empresa, do mais novo ao mais antigo. Pastas ocultas, como .claude, ficam de fora. */
-export function listDocuments(root: string, authors: Record<string, string> = {}): DocumentInfo[] {
-  const out: DocumentInfo[] = []; let seen = 0
-  const walk = (dir: string, depth: number) => {
-    let entries; try { entries = readdirSync(dir, { withFileTypes: true }) } catch { return }
-    for (const e of entries) {
-      if (e.name.startsWith('.') || SKIP.has(e.name) || ++seen > 6000) continue
-      const p = join(dir, e.name)
-      if (e.isDirectory()) { if (depth < 6) walk(p, depth + 1) } else if (e.isFile()) try { const st = statSync(p), path = relative(root, p).split(sep).join('/'); out.push({ path, name: e.name, size: st.size, modified: st.mtimeMs, agentKey: authors[path] ?? null }) } catch { /* apagado no meio do caminho */ }
-    }
+interface Found { path: string; size: number; modified: number; touched: number }
+/** Percorre a pasta da empresa sem travar a janela. Pastas ocultas, como .claude, ficam de fora. */
+export async function scan(root: string): Promise<Found[]> {
+  const out: Found[] = [], todo = [root]
+  while (todo.length) {
+    const dir = todo.pop()!; let entries; try { entries = await readdir(dir, { withFileTypes: true }) } catch { continue }
+    const files = entries.filter(e => !e.name.startsWith('.') && !SKIP.has(e.name) && (e.isDirectory() ? (todo.push(join(dir, e.name)), false) : e.isFile()))
+    for (let i = 0; i < files.length; i += 32) await Promise.all(files.slice(i, i + 32).map(async e => { const f = await info(root, join(dir, e.name)); if (f) out.push(f) }))
   }
-  walk(root, 0)
-  return out.sort((a, b) => b.modified - a.modified).slice(0, MAX_FILES)
+  return out
+}
+async function info(root: string, file: string): Promise<Found | null> {
+  // Um arquivo copiado guarda a data antiga de alteração: a de criação mostra que ele acabou de chegar.
+  try { const st = await stat(file); return st.isFile() ? { path: relative(root, file).split(sep).join('/'), size: st.size, modified: st.mtimeMs, touched: Math.max(st.mtimeMs, st.birthtimeMs) } : null } catch { return null }
+}
+/** Todos os arquivos de trabalho da empresa, do mais novo ao mais antigo, com quem gerou cada um. */
+export async function listDocuments(root: string, authors: Record<string, string> = {}): Promise<DocumentInfo[]> {
+  const found = await scan(root), seen = new Set(found.map(f => f.path))
+  // O que um agente gerou aparece mesmo em pastas que a busca pula, como build/.
+  for (const p of Object.keys(authors)) if (!seen.has(p)) try { const f = await info(root, locate(root, p)); if (f) found.push({ ...f, path: p }) } catch { /* apagado ou fora da pasta */ }
+  return found.map(f => ({ path: f.path, name: basename(f.path), size: f.size, modified: f.touched, agentKey: Object.hasOwn(authors, f.path) ? authors[f.path] : null, agent: null })).sort((a, b) => b.modified - a.modified)
 }
 /** Caminho real de um documento, só se ele estiver dentro da pasta da empresa e fora das pastas ocultas. */
 export function locate(root: string, path: string): string {
@@ -35,7 +45,7 @@ export function locate(root: string, path: string): string {
 export const canOpen = (file: string) => OPENABLE.test(file)
 export function viewDocument(root: string, path: string): DocumentView {
   const file = locate(root, path), size = statSync(file).size, ext = extname(file).toLowerCase(), base = { path, name: basename(file), modified: statSync(file).mtimeMs, openable: canOpen(file) }
-  if (IMAGE[ext]) return size > 15_000_000 ? { ...base, kind: 'other', text: '' } : { ...base, kind: 'image', text: `data:${IMAGE[ext]};base64,${readFileSync(file).toString('base64')}` }
+  const media = mediaKind(file); if (media) return { ...base, kind: media, text: '' }
   if (ext === '.docx') { const t = size < MAX_DOC ? docxText(readFileSync(file)) : null; return { ...base, kind: t ? 'text' : 'other', text: t ?? '' } }
   const kind = ext === '.md' || ext === '.markdown' ? 'markdown' : ext === '.html' || ext === '.htm' ? 'html' : TEXT.test(file) ? 'text' : null
   if (!kind) return { ...base, kind: 'other', text: '' }

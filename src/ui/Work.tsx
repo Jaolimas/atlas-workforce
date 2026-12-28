@@ -1,16 +1,15 @@
-import { ArrowLeft, ArrowRight, ExternalLink, FileText, FolderOpen, Globe, House, PenLine, RotateCw, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, FileText, Globe, House, PenLine, RotateCw, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { BrowserState, DocumentInfo, DocumentView, WorkItem } from '../../shared/types'
-import { api, message } from '../api'
+import type { BrowserState, WorkItem } from '../../shared/types'
+import { api } from '../api'
 import { attempt, useAtlas, type WorkTab } from '../store'
-import { stamp } from './format'
 import { Empty, Loading, Prose } from './kit'
 
-const TABS: [WorkTab, string][] = [['now', 'Escrevendo agora'], ['docs', 'Documentos'], ['web', 'Navegador']]
+const TABS: [WorkTab, string][] = [['now', 'Escrevendo agora'], ['web', 'Navegador']]
 export function Work() {
   const tab = useAtlas(s => s.workTab), id = useAtlas(s => s.snap!.session.id), claude = useAtlas(s => s.snap!.session.runtime === 'claude')
   return <><div className="tabs" role="tablist">{TABS.map(([k, t]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => useAtlas.setState({ workTab: k })}>{t}</button>)}</div>
-    {!claude ? <Empty icon={<FileText />} title="Sem trabalho para mostrar">Documentos e navegador aparecem em empresas que rodam no Claude Code deste computador.</Empty> : tab === 'now' ? <Now id={id} /> : tab === 'docs' ? <Documents id={id} /> : <Web id={id} />}</>
+    {!claude ? <Empty icon={<FileText />} title="Sem trabalho para mostrar">O texto e o navegador aparecem em empresas que rodam no Claude Code deste computador.</Empty> : tab === 'now' ? <Now id={id} /> : <Web id={id} />}</>
 }
 const useNames = () => { const agents = useAtlas(s => s.snap!.agents); return useMemo(() => { const m = new Map(agents.map(a => [a.key, a.name])); return (k: string | null) => (k ? m.get(k) ?? 'Outro agente' : null) }, [agents]) }
 
@@ -26,20 +25,7 @@ function Now({ id }: { id: string }) {
 function Writing({ i, who }: { i: WorkItem; who: string }) {
   const box = useRef<HTMLDivElement>(null), live = i.state === 'writing'
   useEffect(() => { if (live && box.current) box.current.scrollTop = box.current.scrollHeight }, [i.text, live])
-  return <article className={`writing ${i.state}`}><header>{i.kind === 'file' ? <FileText /> : <PenLine />}<span className="two"><b>{who}</b><small className="mono">{i.path ?? 'Mensagem'}</small></span><span className="state-text">{live && <span className="spin" />}{i.kind === 'message' && i.state === 'done' ? 'Enviada' : STATE[i.state]}</span></header><div className="paper" ref={box} tabIndex={0}>{i.kind === 'message' || i.path?.endsWith('.md') ? <Prose text={i.text} /> : <pre>{i.text}</pre>}{live && <i className="caret" />}</div></article>
-}
-
-function Documents({ id }: { id: string }) {
-  const [list, setList] = useState<DocumentInfo[] | null>(null), [path, setPath] = useState<string | null>(null), [doc, setDoc] = useState<DocumentView | null>(null), [error, setError] = useState<string | null>(null), name = useNames()
-  const load = useCallback(() => attempt(() => api.documents(id)).then(l => setList(l ?? [])), [id])
-  useEffect(() => { void load(); const off = api.on('work', e => { if (e.sessionId === id && e.item.kind === 'file' && e.item.state === 'done') void load() }); return off }, [id, load])
-  const stampOf = list?.find(d => d.path === path)?.modified
-  useEffect(() => { if (!path) { setDoc(null); return } let on = true; setError(null); api.viewDocument(id, path).then(d => on && setDoc(d), e => { if (on) { setDoc(null); setError(message(e)) } }); return () => { on = false } }, [id, path, stampOf])
-  if (!list) return <Loading />
-  if (!list.length) return <Empty icon={<FileText />} title="Nenhum documento ainda">O que os agentes gravarem na pasta da empresa aparece aqui.</Empty>
-  return <div className={`docs ${path ? 'reading' : ''}`}><div className="scroll doclist">{list.map(d => <button key={d.path} className={`row ${path === d.path ? 'on' : ''}`} onClick={() => setPath(d.path)}><FileText /><span className="two"><b>{d.name}</b><small>{name(d.agentKey) ?? (d.path.includes('/') ? d.path.slice(0, d.path.lastIndexOf('/')) : 'Pasta da empresa')}</small></span><time>{stamp(d.modified)}</time></button>)}</div>
-    {path && <section className="viewer" aria-label="Documento"><header><button className="icon" onClick={() => setPath(null)} aria-label="Fechar documento" title="Fechar documento"><X /></button><b className="wrap">{path}</b>{doc?.openable && <button className="icon" onClick={() => void attempt(() => api.openDocument(id, path))} title="Abrir no Windows" aria-label="Abrir no Windows"><ExternalLink /></button>}<button className="icon" onClick={() => void attempt(() => api.showDocument(id, path))} title="Mostrar na pasta" aria-label="Mostrar na pasta"><FolderOpen /></button></header>
-      {error ? <p className="err pad" role="alert">{error}</p> : !doc ? <Loading /> : doc.kind === 'image' ? <div className="page dark"><img src={doc.text} alt={doc.name} /></div> : doc.kind === 'html' ? <iframe title={doc.name} sandbox="" srcDoc={doc.text} /> : doc.kind === 'markdown' ? <div className="page"><Prose text={doc.text} /></div> : doc.kind === 'text' ? <div className="page"><pre>{doc.text}</pre></div> : <Empty icon={<FileText />} title="Sem visualização aqui">{doc.openable ? 'Este tipo de arquivo abre no programa padrão do Windows.' : 'Use Mostrar na pasta para encontrar o arquivo.'}</Empty>}</section>}</div>
+  return <article className={`writing ${i.state}`}><header>{i.kind === 'file' ? <FileText /> : <PenLine />}<span className="two"><b>{who}</b><small className="mono">{i.path ?? 'Mensagem'}</small></span><span className="state-text">{live && <span className="spin" />}{i.kind === 'message' && i.state === 'done' ? 'Enviada' : STATE[i.state]}</span></header>{(i.text || live) && <div className="paper" ref={box} tabIndex={0}>{i.kind === 'message' || i.path?.endsWith('.md') ? <Prose text={i.text} /> : <pre>{i.text}</pre>}{live && <i className="caret" />}</div>}</article>
 }
 
 function Web({ id }: { id: string }) {

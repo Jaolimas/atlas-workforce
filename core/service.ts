@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assignSeeds } from '../shared/appearance'
 import type { ActivityEvent, EventQuery, LiveUpdate } from '../shared/events'
-import type { Autonomy, Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, Snapshot, WorkItem } from '../shared/types'
+import type { Autonomy, Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, DocumentInfo, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, Snapshot, WorkItem } from '../shared/types'
 import { LIMITS, officeModelFor } from '../shared/types'
+import { listDocuments } from './company/documents'
 import { receiveInto, skillNames, type PickedFile } from './company/folders'
 import { WorkLog } from './company/work'
 import { UserError } from './errors'
@@ -205,7 +206,7 @@ export class AtlasService {
     for (const a of agents) tracker.register(a.id, 'disconnected', last.get(a.id) ?? null)
     const l: Live = {
       row, agents, byKey: new Map(agents.map(a => [a.key, a])), tracker, runtime: this.makeRuntime(row.runtime), queue: [], dirty: new Map(), held: new Map(), touched: false,
-      work: new WorkLog(row.projectPath, i => this.onWork(row.id, i), (path, key) => this.authored(row.id, path, key)),
+      work: new WorkLog(row.projectPath, i => this.onWork(row.id, i), (paths, key) => this.authored(row.id, paths, key)),
       link: { state: 'disconnected', detail: 'Conectando…', hooks: false, lastEventAt: Math.max(0, ...last.values()) || null },
     }
     this.live.set(row.id, l)
@@ -309,9 +310,10 @@ export class AtlasService {
   work(id: string) { return this.need(id).work.list() }
   projectPath(id: string) { const p = this.need(id).row.projectPath; if (!p || !existsSync(p)) throw new UserError('Esta empresa não tem uma pasta de projeto neste computador.'); return p }
   authors(id: string) { return this.repo.setting<Record<string, string>>(`autores:${id}`) ?? {} }
-  private authored(id: string, path: string, key: string) { const all = this.authors(id); delete all[path]; all[path] = key; this.repo.setSetting(`autores:${id}`, Object.fromEntries(Object.entries(all).slice(-1000))) }
-  autonomy(id: string): Autonomy { return this.repo.setting<Autonomy>(`autonomia:${id}`) ?? 'ask' }
-  setAutonomy(id: string, a: Autonomy) { this.need(id); this.repo.setSetting(`autonomia:${id}`, a) }
+  private authored(id: string, paths: string[], key: string) { const all = this.authors(id); for (const p of paths) { delete all[p]; all[p] = key } this.repo.setSetting(`autores:${id}`, Object.fromEntries(Object.entries(all).slice(-20_000))) }
+  async documents(id: string): Promise<DocumentInfo[]> { const names = new Map(this.need(id).agents.map(a => [a.key, a.name])); return (await listDocuments(this.projectPath(id), this.authors(id))).map(d => ({ ...d, agent: d.agentKey && (names.get(d.agentKey) ?? 'Outro agente') })) }
+  autonomy(id: string): Autonomy { return this.repo.setting<Autonomy>(`permissoes:${id}`) ?? 'full' }
+  setAutonomy(id: string, a: Autonomy) { this.need(id); this.repo.setSetting(`permissoes:${id}`, a) }
   rules(id: string) { return this.repo.setting<{ key: string; label: string }[]>(`regras:${id}`) ?? [] }
   private addRule(id: string, r: { key: string; label: string }) { this.repo.setSetting(`regras:${id}`, [...this.rules(id).filter(x => x.key !== r.key), r].slice(-200)) }
   forgetRules(id: string) { this.need(id); this.repo.setSetting(`regras:${id}`, null) }

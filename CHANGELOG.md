@@ -1,5 +1,12 @@
 # Mudanças
 
+## 0.4.0, 28/12/2026
+- Aba Arquivos: tudo o que os agentes geraram, por sessão, com busca e filtro por tipo. Áudio, vídeo, imagem e PDF abrem no próprio programa.
+- Arquivos criados por comandos e conexões também são registrados, com o agente que os gerou.
+- Modo Tudo automático, agora o padrão, também nas empresas já criadas: a empresa trabalha sem pedir autorização. Compras, exclusões, segredos e mudanças no computador ainda perguntam.
+- Avaliações na conversa: roteiro, áudio, vídeo e versão final esperam você aprovar ou pedir ajustes antes da etapa seguinte.
+- O menu mostra quantos pedidos esperam você no Chat Claude.
+
 ## 0.3.2, 28/12/2026
 - Pastas enviadas não têm mais limite de itens nem de tamanho. Só é preciso ter espaço no disco.
 - O clipe da aba do Claude oferece Pasta inteira e Arquivos.

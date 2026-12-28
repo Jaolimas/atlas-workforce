@@ -1,4 +1,4 @@
-import { Activity, Building, Building2, ClipboardCheck, Clock, FileText, History, LayoutDashboard, Layers, LayoutGrid, Network, Plug, Plus, Settings2, Users, X } from 'lucide-react'
+import { Activity, Building, Building2, ClipboardCheck, Clock, Files, PenLine, History, LayoutDashboard, Layers, LayoutGrid, Network, Plug, Plus, Settings2, Users, X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { STATE_LABEL } from '../../shared/types'
 import type { ViewMode } from '../engine/engine'
@@ -7,6 +7,7 @@ import { AgentDrawer } from './AgentDrawer'
 import { ChatDrawer, Spark } from './Chat'
 import { plural } from './format'
 import { FirstRun } from './Connect'
+import { useCards } from './Cards'
 import { Loading } from './kit'
 import { Onboarding } from './Onboarding'
 import { Panel, SECTION_TITLE } from './Panels'
@@ -14,11 +15,11 @@ import { Settings } from './Settings'
 import { getEngine, Stage } from './Stage'
 import { UpdateButton } from './Update'
 
-const NAV: [Section, ReactNode][] = [['overview', <LayoutDashboard />], ['company', <Building2 />], ['departments', <Network />], ['agents', <Users />], ['approvals', <ClipboardCheck />], ['work', <FileText />], ['connections', <Plug />], ['routines', <Clock />], ['activity', <Activity />], ['history', <History />]]
+const NAV: [Section, ReactNode][] = [['overview', <LayoutDashboard />], ['company', <Building2 />], ['departments', <Network />], ['agents', <Users />], ['approvals', <ClipboardCheck />], ['work', <PenLine />], ['files', <Files />], ['connections', <Plug />], ['routines', <Clock />], ['activity', <Activity />], ['history', <History />]]
 const MODES: [ViewMode, string, ReactNode][] = [['building', 'Prédio completo', <Building />], ['floor', 'Andar selecionado', <Layers />], ['global', 'Visão global', <LayoutGrid />]]
 
 export function App() {
-  const ready = useAtlas(s => s.ready), fatal = useAtlas(s => s.fatal), snap = useAtlas(s => s.snap), draftId = useAtlas(s => s.draftId), agentId = useAtlas(s => s.agentId), chat = useAtlas(s => s.chat), settings = useAtlas(s => s.settings), loading = useAtlas(s => s.loading), tier = useAtlas(s => s.diag?.tier), calm = useAtlas(s => s.prefs.reduceMotion), wide = useAtlas(s => s.section === 'work'), first = useAtlas(s => !!s.claude && !s.claude.source && !s.prefs.claudeLater)
+  const ready = useAtlas(s => s.ready), fatal = useAtlas(s => s.fatal), snap = useAtlas(s => s.snap), draftId = useAtlas(s => s.draftId), agentId = useAtlas(s => s.agentId), chat = useAtlas(s => s.chat), settings = useAtlas(s => s.settings), loading = useAtlas(s => s.loading), tier = useAtlas(s => s.diag?.tier), calm = useAtlas(s => s.prefs.reduceMotion), wide = useAtlas(s => s.section === 'work' || s.section === 'files'), first = useAtlas(s => !!s.claude && !s.claude.source && !s.prefs.claudeLater)
   useEffect(() => { if (ready) { const s = document.getElementById('splash'); s?.classList.add('off'); setTimeout(() => s?.remove(), 400) } }, [ready])
   useEffect(() => { const c = document.documentElement.classList; c.toggle('flat', tier === 'baixa'); c.toggle('calm', calm) }, [tier, calm])
   useEffect(shortcuts, [])
@@ -38,11 +39,13 @@ function TitleBar() {
   return <div className="titlebar"><img src="./icon.svg" alt="" /><b>ATLAS</b><nav aria-label="Sessões">{sessions.map((s, i) => { const on = draftId ? s.id === draftId : s.id === snap?.session.id; return <button key={s.id} className={on ? 'on' : ''} aria-current={on} disabled={loading} title={`${s.name ?? 'Empresa em criação'} (Ctrl ${i + 1})`} onClick={() => (s.status === 'draft' ? useAtlas.setState({ draftId: s.id }) : (!on || draftId) && void openSession(s.id))}><i />{s.name ?? 'Em criação'}</button> })}{sessions.length > 0 && sessions.length < 3 && <button className="icon" onClick={() => void newSession()} title="Nova empresa" aria-label="Nova empresa"><Plus /></button>}</nav>{snap?.session.runtime === 'demo' && !draftId && <em className="demo-badge">DEMONSTRAÇÃO</em>}</div>
 }
 function Side() {
-  const section = useAtlas(s => s.section), chat = useAtlas(s => s.chat && !s.agentId), pending = useAtlas(s => s.metrics?.approvalsPending ?? 0)
+  const section = useAtlas(s => s.section), chat = useAtlas(s => s.chat && !s.agentId), pending = useAtlas(s => s.metrics?.approvalsPending ?? 0), snapId = useAtlas(s => s.snap?.session.id)
   return <nav className="side glass" aria-label="Principal">{NAV.map(([id, icon]) => <button key={id} className={section === id ? 'on' : ''} aria-pressed={section === id} onClick={() => toggleSection(id)}>{icon}<span>{SECTION_TITLE[id]}</span>{id === 'approvals' && pending > 0 && <em>{pending}</em>}</button>)}
-    <hr /><button className={chat ? 'on' : ''} aria-pressed={chat} onClick={() => useAtlas.setState(s => ({ chat: !(s.chat && !s.agentId), agentId: null }))}><Spark /><span>Chat Claude</span></button><button className={section === 'sessions' ? 'on' : ''} aria-pressed={section === 'sessions'} onClick={() => toggleSection('sessions')}><Layers /><span>Sessões</span></button>
+    <hr /><button className={chat ? 'on' : ''} aria-pressed={chat} onClick={() => useAtlas.setState(s => ({ chat: !(s.chat && !s.agentId), agentId: null }))}><Spark /><span>Chat Claude</span>{snapId && <Waiting id={snapId} />}</button><button className={section === 'sessions' ? 'on' : ''} aria-pressed={section === 'sessions'} onClick={() => toggleSection('sessions')}><Layers /><span>Sessões</span></button>
     <div className="grow" /><button onClick={() => useAtlas.setState({ settings: true })}><Settings2 /><span>Configurações</span></button><UpdateButton /></nav>
 }
+/** Pedidos e avaliações que esperam na conversa. */
+function Waiting({ id }: { id: string }) { const n = useCards(id).length; return n ? <em aria-label={`${n} esperando você`}>{n}</em> : null }
 function ModeBar() {
   const mode = useAtlas(s => s.mode), section = useAtlas(s => s.section), drawer = useAtlas(s => !!s.agentId || s.chat), m = useAtlas(s => s.metrics)
   return <div className="modebar" style={{ left: 236 + (section ? 388 : 0), right: drawer ? 408 : 24 }}><div className="glass seg-bar" role="group" aria-label="Modo de visualização">{MODES.map(([id, t, icon], i) => <button key={id} aria-pressed={mode === id} className={mode === id ? 'on' : ''} onClick={() => useAtlas.setState({ mode: id })} title={`${t} (${i + 1})`}>{icon}<span>{t}</span></button>)}</div>

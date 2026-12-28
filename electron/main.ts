@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url'
 import { ChatService, type Attachment, type KeyStore } from '../core/chat/chat'
 import { ClaudeAccount, findClaude } from '../core/claude/account'
 import { Conductor } from '../core/company/conductor'
-import { canOpen, DOC_TYPES, listDocuments, locate, MAX_DOC, viewDocument } from '../core/company/documents'
+import { canOpen, DOC_TYPES, locate, MAX_DOC, viewDocument } from '../core/company/documents'
+import { mediaResponse } from '../core/company/media'
 import { pickedFolder } from '../core/company/folders'
 import { backupDatabase, openDatabase } from '../core/db'
 import { initLogger, log } from '../core/logger'
@@ -25,7 +26,7 @@ const ORIGIN = 'atlas://app'
 if (process.env.ATLAS_DATA_DIR) app.setPath('userData', resolve(process.env.ATLAS_DATA_DIR))
 app.setName('ATLAS')
 app.setAppUserModelId('dev.atlas.workforce')
-protocol.registerSchemesAsPrivileged([{ scheme: 'atlas', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
+protocol.registerSchemesAsPrivileged([{ scheme: 'atlas', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
 let win: BrowserWindow | null = null
 let svc: AtlasService | null = null
@@ -111,7 +112,7 @@ function registerApi(s: AtlasService, chat: ChatService, updater: Updater, recov
     routines: async id => conductor.routines(id), saveRoutine: async (id, r) => conductor.saveRoutine(id, r), removeRoutine: async (id, r) => conductor.removeRoutine(id, r),
     connections: async id => hub.list(id), connect: async (id, c, secret) => { if (!s.repo.session(id)) throw new UserError('Sessão não encontrada.'); void hub.connect(id, c, secret ?? undefined) }, connectCancel: async c => hub.cancel(c), useConnection: async (id, c, on) => hub.use(id, c, on), forgetConnection: async c => hub.remove(c),
     needs: async (id, run) => chat.needs(id, run), findNeeds: async id => chat.startNeeds(id),
-    work: async id => s.work(id), documents: async id => listDocuments(s.projectPath(id), s.authors(id)), viewDocument: async (id, p) => viewDocument(s.projectPath(id), p),
+    work: async id => s.work(id), documents: async id => s.documents(id), viewDocument: async (id, p) => viewDocument(s.projectPath(id), p),
     openDocument: async (id, p) => { const f = locate(s.projectPath(id), p); if (!canOpen(f)) throw new UserError('Este tipo de arquivo não é aberto por aqui.'); const e = await shell.openPath(f); if (e) throw new UserError('O Windows não encontrou um programa para abrir este arquivo.') },
     showDocument: async (id, p) => shell.showItemInFolder(locate(s.projectPath(id), p)),
     browser: async id => browser.state(id), browserGo: async (id, to) => { if (!s.repo.session(id)) throw new UserError('Sessão não encontrada.'); return browser.go(id, to) }, browserFrame: async (id, r) => browser.frame(id, s.repo.session(id) ? r : null),
@@ -135,7 +136,7 @@ function createWindow(scale: number) {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1024, minHeight: 640, show: false, backgroundColor: '#14161a', title: 'ATLAS', icon: join(ROOT, '..', 'build', 'icon.png'),
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#c9c5bc', height: 44 },
-    webPreferences: { preload: join(ROOT, 'preload', 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, zoomFactor: scale },
+    webPreferences: { preload: join(ROOT, 'preload', 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, plugins: true, zoomFactor: scale },
   })
   win.once('ready-to-show', () => win?.show())
   win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) void shell.openExternal(url); return { action: 'deny' } })
@@ -158,7 +159,10 @@ else {
 
     const web = join(ROOT, 'renderer')
     protocol.handle('atlas', req => {
-      const path = resolve(web, '.' + decodeURIComponent(new URL(req.url).pathname)), rel = relative(web, path)
+      const url = new URL(req.url)
+      // atlas://arquivo/<empresa>/<caminho>: só arquivos de mídia dentro da pasta de uma empresa aberta.
+      if (url.host === 'arquivo') try { const [, id, path] = url.pathname.split('/'); return mediaResponse(locate(svc!.projectPath(id), decodeURIComponent(path)), req.headers.get('range')) } catch { return new Response(null, { status: 404 }) }
+      const path = resolve(web, '.' + decodeURIComponent(url.pathname)), rel = relative(web, path)
       if (rel.startsWith('..') || isAbsolute(rel)) return new Response(null, { status: 404 })
       return net.fetch(pathToFileURL(path).toString())
     })

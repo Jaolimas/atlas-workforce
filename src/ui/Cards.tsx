@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Card, CardReply, QuestionItem } from '../../shared/types'
+import { Check, PenLine } from 'lucide-react'
+import type { Card, CardReply, QuestionItem, ReviewStage } from '../../shared/types'
 import { api } from '../api'
 import { attempt, useAtlas } from '../store'
+import { FileHead, Preview } from './Files'
 import { Connector, FilePick, LinkSend, useConnections } from './Connections'
 
 export function useCards(sessionId: string) {
@@ -15,7 +17,17 @@ export function CardView({ c, sessionId }: { c: Card; sessionId: string }) {
   return <section className="card" aria-label="Pedido do agente">{who && <small className="quiet">{who} precisa de você</small>}
     {c.kind === 'question' ? <Questions list={c.questions} send={a => attempt(() => answer({ answers: a }))} skip={skip} />
       : c.kind === 'document' ? <><b>{c.title}</b><p>{c.reason}</p>{c.want === 'link' && <LinkSend label="Cole o link" send={l => answer({ links: l })} />}<FilePick folder={c.want === 'folder'} clearable={false} send={async t => { await answer({}, t) }} />{c.want !== 'link' && <LinkSend send={l => answer({ links: l })} />}{skip}</>
+      : c.kind === 'review' ? <Review c={c} sessionId={sessionId} send={answer} skip={skip} />
       : <Connect id={c.connector} sessionId={sessionId} reason={c.reason} done={() => void attempt(() => answer({}))} skip={skip} />}</section>
+}
+const show = (e: HTMLElement | null) => e?.scrollIntoView({ block: 'nearest' })
+const STAGE: Record<ReviewStage, string> = { roteiro: 'Avalie o roteiro', imagem: 'Avalie a imagem', audio: 'Avalie o áudio', video: 'Avalie o vídeo', final: 'Avalie a versão final', outro: 'Avalie o resultado' }
+function Review({ c, sessionId, send, skip }: { c: Extract<Card, { kind: 'review' }>; sessionId: string; send: (r: CardReply) => Promise<void>; skip: React.ReactNode }) {
+  const [fix, setFix] = useState(false), [text, setText] = useState(''), [busy, setBusy] = useState(false), go = (r: CardReply) => { setBusy(true); void attempt(() => send(r)).finally(() => setBusy(false)) }
+  return <div className="review"><small className="review-stage">{STAGE[c.stage]}</small><b>{c.title}</b>{c.summary && <p>{c.summary}</p>}
+    {c.files.map(f => <div key={f} className="viewer"><FileHead id={sessionId} path={f} /><Preview id={sessionId} path={f} /></div>)}
+    {fix ? <form ref={show} onSubmit={e => { e.preventDefault(); go({ verdict: 'changes', comment: text }) }}><label>O que precisa mudar<textarea rows={3} maxLength={4000} autoFocus value={text} onChange={e => setText(e.target.value)} /></label><div className="pair"><button className="btn primary" disabled={busy || !text.trim()}>Enviar ajustes</button><button type="button" className="btn" onClick={() => setFix(false)}>Voltar</button></div></form>
+      : <div className="pair"><button className="btn primary" disabled={busy} onClick={() => go({ verdict: 'approved' })}><Check />Aprovar</button><button className="btn" disabled={busy} onClick={() => setFix(true)}><PenLine />Pedir ajustes</button>{skip}</div>}</div>
 }
 function Connect({ id, sessionId, reason, done, skip }: { id: string; sessionId: string; reason: string; done: () => void; skip: React.ReactNode }) {
   const c = useConnections(sessionId)?.find(x => x.id === id), ready = !!c && c.used && c.state === 'ready', sent = useRef(false)

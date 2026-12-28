@@ -8,17 +8,18 @@ import { attempt, goFloor, newSession, openAgent, openSession, removeSession, us
 import { Approvals } from './Approvals'
 import { Connections } from './Connections'
 import { ago, clock, date, plural, SOURCE, stamp, STATE_VAR, summary, tone } from './format'
+import { Files } from './Files'
 import { Routines } from './Routines'
 import { Work } from './Work'
 import { Avatar, Dialog, Empty, Loading, StateDot, useNow, VirtualList } from './kit'
 
-export const SECTION_TITLE: Record<Section, string> = { overview: 'Visão geral', company: 'Empresa', departments: 'Departamentos', agents: 'Agentes', approvals: 'Aprovações', work: 'Trabalho', connections: 'Conexões', routines: 'Rotinas', activity: 'Atividades', history: 'Histórico', sessions: 'Sessões' }
-const VIEWS: Record<Section, () => React.JSX.Element | null> = { overview: Overview, company: CompanyInfo, departments: Departments, agents: Agents, approvals: Approvals, work: Work, connections: Connections, routines: Routines, activity: Live, history: History, sessions: Sessions }
+export const SECTION_TITLE: Record<Section, string> = { overview: 'Visão geral', company: 'Empresa', departments: 'Departamentos', agents: 'Agentes', approvals: 'Aprovações', work: 'Trabalho', files: 'Arquivos', connections: 'Conexões', routines: 'Rotinas', activity: 'Atividades', history: 'Histórico', sessions: 'Sessões' }
+const VIEWS: Record<Section, () => React.JSX.Element | null> = { overview: Overview, company: CompanyInfo, departments: Departments, agents: Agents, approvals: Approvals, work: Work, files: Files, connections: Connections, routines: Routines, activity: Live, history: History, sessions: Sessions }
 export function Panel() {
   const section = useAtlas(s => s.section), has = useAtlas(s => !!s.snap)
   if (!section || (!has && section !== 'sessions')) return null
   const View = VIEWS[section]
-  return <section className={`panel glass ${section === 'work' ? 'wide' : ''}`} aria-label={SECTION_TITLE[section]} key={section}><header><h2>{SECTION_TITLE[section]}</h2><button className="icon" onClick={() => useAtlas.setState({ section: null })} aria-label="Fechar painel" title="Fechar painel (Esc)"><X /></button></header><View /></section>
+  return <section className={`panel glass ${section === 'work' || section === 'files' ? 'wide' : ''}`} aria-label={SECTION_TITLE[section]} key={section}><header><h2>{SECTION_TITLE[section]}</h2><button className="icon" onClick={() => useAtlas.setState({ section: null })} aria-label="Fechar painel" title="Fechar painel (Esc)"><X /></button></header><View /></section>
 }
 
 const STATES: OperationalState[] = ['working', 'waiting', 'idle', 'error', 'disconnected']

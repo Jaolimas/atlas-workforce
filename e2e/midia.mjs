@@ -1,0 +1,11 @@
+/** Arquivos de mídia pequenos e verdadeiros, criados na hora, para os testes de reprodução. */
+export const mp3 = () => { const f = Buffer.alloc(417); f.set([0xff, 0xfb, 0x90, 0x00]); return Buffer.concat(Array(120).fill(f)) } // 3 s de silêncio
+export const pdf = () => {
+  const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 300]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>', '<</Length 47>>stream\nBT /F1 28 Tf 60 150 Td (Proposta pronta) Tj ET \nendstream', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']
+  let s = '%PDF-1.4\n'; const at = objs.map((o, i) => { const p = s.length; s += `${i + 1} 0 obj${o}endobj\n`; return p }), x = s.length
+  return Buffer.from(`${s}xref\n0 6\n0000000000 65535 f \n${at.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`)
+}
+/** Grava dois segundos de uma animação em MP4 dentro do próprio Chromium do ATLAS. */
+export const mp4 = async app => Buffer.from(await app.ev(`const c=document.createElement('canvas');c.width=640;c.height=360;const g=c.getContext('2d');let n=0;const t=setInterval(()=>{g.fillStyle='hsl('+(n*6)+' 60% 45%)';g.fillRect(0,0,640,360);g.fillStyle='#fff';g.font='48px sans-serif';g.fillText('Caneca '+(n++),200,190)},40);const r=new MediaRecorder(c.captureStream(25),{mimeType:'video/mp4'}),b=[];r.ondataavailable=e=>b.push(e.data);const end=new Promise(k=>r.onstop=k);r.start();await new Promise(k=>setTimeout(k,2000));r.stop();await end;clearInterval(t);const a=new Uint8Array(await new Blob(b).arrayBuffer());let s='';for(const x of a)s+=String.fromCharCode(x);return btoa(s)`), 'base64')
+/** Toca o que estiver aberto e devolve o que o player informou. */
+export const plays = (app, sel) => app.ev(`const m=document.querySelector(${JSON.stringify(sel)});if(m.readyState<1)await new Promise((k,x)=>{m.onloadedmetadata=k;setTimeout(()=>x(new Error('não carregou')),6000)});m.muted=true;await m.play();await new Promise(k=>setTimeout(k,500));const t=m.currentTime;m.pause();m.currentTime=1;await new Promise(k=>setTimeout(k,300));return{duration:m.duration,played:t,seek:m.currentTime,width:m.videoWidth??0}`)

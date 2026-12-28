@@ -6,8 +6,8 @@ import { DEFAULT_PREFS } from '../shared/types'
 import { api, message } from './api'
 import type { Diagnostics, ViewMode } from './engine/engine'
 
-export type Section = 'overview' | 'company' | 'departments' | 'agents' | 'approvals' | 'work' | 'connections' | 'routines' | 'activity' | 'history' | 'sessions'
-export type WorkTab = 'now' | 'docs' | 'web'
+export type Section = 'overview' | 'company' | 'departments' | 'agents' | 'approvals' | 'work' | 'files' | 'connections' | 'routines' | 'activity' | 'history' | 'sessions'
+export type WorkTab = 'now' | 'web'
 export interface Toast { id: number; text: string; tone: 'error' | 'info' }
 
 export interface State {

@@ -11,8 +11,9 @@
 | Vazamento da chave da API | Cifrada pelo cofre do Windows (DPAPI) em `claude.key`; nunca volta à interface; a chave salva só é enviada a `https://api.anthropic.com` |
 | Aprovar sem ver | O pedido aparece inteiro, com caracteres invisíveis revelados; se não couber, não pode ser aprovado no ATLAS. Os botões travam por um instante quando a lista muda. O conteúdo fica só na memória |
 | Aprovação sem decisão | Fechar o ATLAS, perder a conexão ou não responder nunca aprova: a pergunta continua no Claude Code |
-| Agente fazendo mais do que devia | O processo principal julga cada ferramenta; na dúvida, pergunta. Mesmo no modo Autônomo, pedem aprovação: comandos, envios, botões e formulários de sites, arquivos executáveis, `.claude`, `CLAUDE.md` e tudo fora da pasta da empresa |
-| Página maliciosa dando ordens | O conteúdo de sites é tratado como dado. Campos de senha não são preenchidos por agentes, endereços longos e da rede local sempre perguntam |
+| Agente fazendo mais do que devia | O processo principal julga cada ferramenta; na dúvida, pergunta. Mesmo no modo Autônomo, pedem aprovação: comandos, envios, botões e formulários de sites, arquivos executáveis, `.claude`, `CLAUDE.md` e tudo fora da pasta da empresa. No modo Tudo automático, padrão desde a 0.4.0, comandos, envios e formulários passam sem perguntar (veja [Limites](#limites)) |
+| Arquivos na interface | O protocolo `atlas://arquivo` entrega só imagem, áudio, vídeo e PDF, de dentro da pasta de uma empresa aberta. HTML aparece sem scripts |
+| Página maliciosa dando ordens | O conteúdo de sites é tratado como dado. Campos de senha não são preenchidos por agentes, endereços da rede local sempre perguntam, e os longos também, fora do modo Tudo automático |
 | Navegador embutido | Processo isolado, sem Node nem ponte com o ATLAS, sem downloads nem permissões, sem acesso à rede local, com sessão separada por empresa |
 | Vazamento de conexões | Tokens cifrados pelo DPAPI em `conexoes/`, fora da interface, do banco e dos registros; os agentes recebem as ferramentas, nunca o token. Login com PKCE e retorno só em `127.0.0.1`, com conferência de origem |
 | Banco alterado | PostgreSQL só em transações de leitura |
@@ -35,6 +36,8 @@ O ATLAS abre o login do Claude Code oficial já instalado (`claude auth login`).
 **Limite de uso.** Os [termos da Anthropic](https://code.claude.com/docs/en/legal-and-compliance) não permitem que terceiros ofereçam o login do claude.ai em seus aplicativos sem aprovação prévia. O uso pessoal com o seu próprio Claude Code é uma coisa; distribuir o ATLAS com essa opção é outra. Antes de abrir o projeto ao público, obtenha a aprovação ou mantenha só a chave da API.
 
 ## Limites
+**Tudo automático confia nos agentes.** Eles rodam comandos com o seu usuário do Windows, enviam mensagens e usam créditos dos serviços conectados sem perguntar. O ATLAS ainda pergunta quando reconhece dinheiro, exclusão em massa ou fora da pasta, segredos, mudanças no sistema e nas permissões do agente. Esse reconhecimento lê o texto do comando: não analisa o que um programa ou script faz por dentro e não é uma barreira contra um texto malicioso. Para trabalhar com sites ou documentos em que você não confia, use Autônomo ou Pedir aprovação.
+
 No modo Autônomo, um agente pode ler sites e consultar conexões sem perguntar. As regras reduzem o risco de um texto malicioso levar dados para fora, mas não o eliminam: conecte só o necessário. As autorizações feitas pelo Composio ficam guardadas nele, não no ATLAS. O PostgreSQL deve usar um usuário só de leitura.
 
 Outro programa rodando com o seu usuário do Windows pode ler o que você lê, inclusive o token local. O instalador ainda não é assinado, então a conferência da atualização depende da conta do GitHub que publica as versões.

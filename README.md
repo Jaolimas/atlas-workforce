@@ -7,7 +7,7 @@
 As imagens e o [vídeo](docs/imagens/demonstracao.mp4) usam a demonstração embutida, com atividade simulada.
 
 ## Instalar
-Baixe `ATLAS-Setup-0.3.2.exe` na página de versões (Releases) do repositório e execute. O instalador não tem assinatura digital, então o Windows pode mostrar um aviso do SmartScreen.
+Baixe `ATLAS-Setup-0.4.0.exe` na página de versões (Releases) do repositório e execute. O instalador não tem assinatura digital, então o Windows pode mostrar um aviso do SmartScreen.
 
 ## Usar
 1. **Entrar com a sua conta do Claude**, pelo login oficial do Claude Code. Uma chave da API também serve.
@@ -15,12 +15,12 @@ Baixe `ATLAS-Setup-0.3.2.exe` na página de versões (Releases) do repositório 
 3. Revisar nome, agentes e departamentos, e escolher o estilo do escritório. Nas empresas novas, um agente escolhe em segundo plano o modelo de cada um.
 4. **Ligar tempo real**, se quiser ver o trabalho acontecer. Isso grava avisos (hooks) em `.claude/settings.local.json` do projeto; eles saem quando o ATLAS fecha.
 5. **Mandar trabalhar** pela aba **Chat Claude**. Ele aciona os agentes, pede o documento ou a conexão que faltar e cria rotinas diárias.
-6. **Acompanhar** em **Trabalho**: o texto sendo escrito, os documentos prontos e o navegador que os agentes usam.
+6. **Acompanhar** em **Trabalho**: o texto sendo escrito e o navegador que os agentes usam. Em **Arquivos** fica tudo o que eles geraram, com áudio, vídeo, imagem e PDF abertos no próprio ATLAS.
 7. **Aprovar ou recusar** na conversa ou em Aprovações, vendo o pedido inteiro.
 
 ![Documento gravado por um agente, com um site de teste](docs/imagens/trabalho.jpg)
 
-O modo **Pedir aprovação** pergunta antes de pesquisar, abrir sites e gravar. O modo **Autônomo** libera isso, mas comandos, envios, formulários e mudanças fora da pasta da empresa continuam pedindo você. Rotinas só rodam com o ATLAS aberto. Comandar a empresa exige a conta do Claude; com a chave da API, o chat só consulta.
+O modo **Tudo automático** é o padrão: a empresa trabalha sozinha e para só para você avaliar roteiro, áudio, vídeo e versão final, com os arquivos na própria conversa. Compras, exclusões, segredos e mudanças no computador ainda pedem você. O modo **Pedir aprovação** pergunta antes de pesquisar, abrir sites e gravar. O modo **Autônomo** libera isso, mas comandos, envios, formulários e mudanças fora da pasta da empresa continuam pedindo você. Rotinas só rodam com o ATLAS aberto. Comandar a empresa exige a conta do Claude; com a chave da API, o chat só consulta.
 
 Com a conta, o uso conta no limite do seu plano. Com a chave, é cobrado pela API. O botão no canto inferior esquerdo busca versões novas.
 

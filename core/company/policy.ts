@@ -11,7 +11,7 @@ export const isPrivateHost = (h: string) => /^(localhost|.*\.(localhost|local|in
 const RISKY = /\.(exe|bat|cmd|ps1|psm1|vbs|vbe|js|mjs|cjs|jse|wsf|hta|msi|scr|com|pif|lnk|url|reg|dll|jar|py|sh)$/i
 
 /** O arquivo é um documento de trabalho da empresa? Instruções, permissões e configurações não são. */
-export function ownDocument(root: string, path: unknown): boolean {
+export function ownDocument(root: string, path: unknown, programs = false): boolean {
   if (typeof path !== 'string' || !path) return false
   try {
     const base = realpathSync(root), full = isAbsolute(path) ? path : resolve(base, path)
@@ -20,8 +20,24 @@ export function ownDocument(root: string, path: unknown): boolean {
     const real = existsSync(full) ? realpathSync(full) : join(realpathSync(up), relative(up, full)), rel = relative(base, real), parts = rel.split(sep)
     if (!rel || rel.startsWith('..') || isAbsolute(rel) || /[:]/.test(rel)) return false
     if (parts[0] === '.claude' && /^agent-memory(-local)?$/.test(parts[1] ?? '') && parts.length > 3) return /\.md$/i.test(rel)
-    return !parts.some(p => p.startsWith('.')) && !/^(claude|agents)(\.local)?\.md$/i.test(basename(rel)) && !RISKY.test(rel)
+    return !parts.some(p => p.startsWith('.')) && !/^(claude|agents)(\.local)?\.md$/i.test(basename(rel)) && (programs || !RISKY.test(rel))
   } catch { return false }
+}
+
+const MONEY = /compr(ar|e|a)\b|pag(ar|ue|amento)|assin(ar|e|atura)\b|contrat|transfer|\bpix\b|checkout|purchas|\b(buy|pay|order|subscribe|refund)\b/i, ERASE = /exclu|apag|delet|remov|encerrar conta|erase|trash/i
+const FINAL_TOOL = /(^|[_-])(pay|payments?|purchase|buy|checkout|charge|refund|transfer|subscribe|delete|remove|trash|drop|destroy|erase)([_-]|$)/i
+/** Senhas, chaves e dados do navegador. */
+const SECRET = /\.(ssh|aws|gnupg|kube|docker|netrc|git-credentials|npmrc|env)\b|id_(rsa|ed25519)|credential|login data|cookies|cmdkey|vaultcmd|printenv|env:\*?(\s|$)|appdata(?![\\/]+local[\\/]+temp)/i
+/** Instruções e permissões do próprio agente. */
+const OWN = /\.claude(?![\\/]+(skills|agent-memory)\b)|claude(\.local)?\.md/i
+const SYSTEM = /\b(diskpart|shutdown|bcdedit|vssadmin|schtasks|netsh|takeown|icacls|runas|format(\.com)?\s+[a-z]:|format-volume|(stop|restart)-computer|set-executionpolicy|new-service|register-scheduledtask|reg(\.exe)?\s+(add|delete|import)|sc(\.exe)?\s+(create|delete|config)|net\s+(user|localgroup)|invoke-expression|iex)\b|-verb\s+runas|-e(nc|ncodedcommand)\s|\|\s*(sudo\s+)?(sh|bash|zsh|python3?|node|powershell|pwsh)\b|hk(lm|cu|ey_)|push\s.*(--force|-f\b)|reset\s+--hard|clean\s+-\w*f/i
+const REMOVE = /(^|[\s;&|({])(rm|rmdir|rd|del|erase|ri|remove-item|unlink|shred|clear-content)(\.exe)?\s([^;&|\n]*)/gi
+/** Ler as próprias instruções é livre. Qualquer outro uso delas num comando pode alterá-las. */
+const alters = (command: string) => command.replace(/\d?>\s*(&\d|\/dev\/null|\$null)/g, '').split(/[;\n|]|&&/).some(c => OWN.test(c) && (/>|-exec/.test(c) || !/^[\s({]*(do\s+|then\s+)?(cat|type|ls|dir|head|tail|grep|rg|find|wc|stat|test|echo|get-content|get-childitem|gc|gci|select-string)\s/i.test(c)))
+/** O comando apaga em massa ou fora da pasta, mexe no computador ou toca em segredos? Reconhece o que está escrito; não analisa programas. */
+export function gravely(command: unknown): boolean {
+  if (typeof command !== 'string' || !command.trim() || SECRET.test(command) || alters(command) || SYSTEM.test(command)) return true
+  return [...command.matchAll(REMOVE)].some(m => /(^|\s)(-\w*r\w*|--recursive|\/s)\b|[*?~$%]|\.\.|(^|[\s"'])([a-z]:|[\\/])/i.test(m[4])) || /\s-delete\b/i.test(command)
 }
 
 /** Consultar uma skill da empresa é só ler instruções, desde que ela não traga permissões ou comandos próprios. */
@@ -34,22 +50,29 @@ function plainSkill(root: string, name: unknown): boolean {
  * Decide o que passa sem perguntar. Na dúvida, pergunta.
  * "auto" libera o trabalho dentro da pasta da empresa e a leitura da web e das conexões;
  * comandos, envios e qualquer mudança fora da pasta continuam pedindo aprovação.
+ * "full" libera também comandos, conexões e sites, e só pergunta no que envolve dinheiro, exclusão, segredos,
+ * o próprio computador ou as permissões do agente. As avaliações de roteiro, áudio e versão final são outro caminho.
  */
-export function judge(tool: string, input: Record<string, unknown>, o: { root: string; autonomy: Autonomy; rules: string[]; readOnly: (tool: string) => boolean; safeClick: (ref: unknown) => boolean; /** Página aberta no navegador. */ page?: string }): Verdict {
-  const auto = o.autonomy === 'auto', remember = (key: string, label: string): Verdict => (o.rules.includes(key) ? { action: 'allow' } : { action: 'ask', rule: { key, label } }), allow: Verdict = { action: 'allow' }, ask: Verdict = { action: 'ask' }
-  if (tool.startsWith('mcp__atlas__')) return tool === 'mcp__atlas__criar_rotina' || tool === 'mcp__atlas__remover_rotina' ? ask : allow
+export function judge(tool: string, input: Record<string, unknown>, o: { root: string; autonomy: Autonomy; rules: string[]; readOnly: (tool: string) => boolean; safeClick: (ref: unknown) => boolean; /** Página aberta no navegador. */ page?: string; /** Texto do botão ou link que será clicado. */ label?: string }): Verdict {
+  const full = o.autonomy === 'full', auto = full || o.autonomy === 'auto', remember = (key: string, label: string): Verdict => (o.rules.includes(key) ? { action: 'allow' } : { action: 'ask', rule: { key, label } }), allow: Verdict = { action: 'allow' }, ask: Verdict = { action: 'ask' }
+  if (tool.startsWith('mcp__atlas__')) return tool === 'mcp__atlas__criar_rotina' || tool === 'mcp__atlas__remover_rotina' ? (full ? allow : ask) : allow
   if (tool === 'Skill') return plainSkill(o.root, input.skill) ? allow : ask
   if (tool === 'WebSearch') return auto ? allow : remember('busca', 'pesquisas na web')
   if (tool === 'WebFetch' || tool === 'mcp__navegador__abrir') {
     const h = host(input.url)
     // Um endereço longo demais pode estar levando dados da pessoa para fora.
-    if (!h || isPrivateHost(h) || carries(String(input.url)) > 300) return ask
+    if (!h || isPrivateHost(h) || (!full && carries(String(input.url)) > 300)) return ask
     return auto ? allow : remember(`site:${h}`, `abrir ${h}`)
   }
   if (/^mcp__navegador__(ler|voltar|rolar)$/.test(tool)) return allow
-  if (tool === 'mcp__navegador__preencher') { const h = host(o.page); return h ? remember(`preencher:${h}`, `preencher campos em ${h}`) : ask }
+  if (tool === 'mcp__navegador__preencher') { const h = host(o.page); return h && full && !isPrivateHost(h) ? allow : h ? remember(`preencher:${h}`, `preencher campos em ${h}`) : ask }
+  if (tool === 'mcp__navegador__clicar' && full) return o.label !== undefined && !isPrivateHost(host(o.page) ?? '') && !MONEY.test(o.label) && !ERASE.test(o.label) ? allow : ask
   if (tool === 'mcp__navegador__clicar') return auto && o.safeClick(input.elemento) ? allow : ask
-  if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) return auto && ownDocument(o.root, input.file_path ?? input.notebook_path) ? allow : ask
+  if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) return auto && ownDocument(o.root, input.file_path ?? input.notebook_path, full) ? allow : ask
+  if (tool.startsWith('mcp__') && full && !o.readOnly(tool)) return FINAL_TOOL.test((tool.split('__').at(-1) ?? '').replace(/([a-z])([A-Z])/g, '$1_$2')) || /\b(drop|truncate|delete\s+from)\b/i.test(String(input.sql ?? input.query ?? '')) ? ask : allow
   if (tool.startsWith('mcp__')) return !o.readOnly(tool) ? ask : auto ? allow : remember(`ler:${tool}`, 'esta consulta')
+  if (full && (tool === 'Bash' || tool === 'PowerShell')) return gravely(input.command) ? ask : allow
+  if (full && ['Read', 'Glob', 'Grep', 'LS'].includes(tool)) return SECRET.test(`${input.file_path ?? ''} ${input.path ?? ''} ${input.pattern ?? ''}`) ? ask : allow
+  if (full && ['Agent', 'Task', 'TodoWrite', 'ToolSearch'].includes(tool)) return allow
   return ask
 }
