@@ -70,7 +70,8 @@ Antes de um agente usar uma ferramenta, o processo principal do ATLAS decide se 
 | Pesquisar e abrir sites | Pergunta | Libera | Libera |
 | Gravar documentos na pasta da empresa | Pergunta | Libera | Libera |
 | Comandos, envios e formulários | Pergunta | Pergunta | Libera |
-| Compras, exclusões em conexões e sites, apagar em massa | Pergunta | Pergunta | Pergunta |
+| Gerar mídia com o Higgsfield | Pergunta | Pergunta | Pergunta, e você pode liberar |
+| Compras, mudanças em anúncios, exclusões em conexões e sites, apagar em massa | Pergunta | Pergunta | Pergunta |
 | Senhas, sistema do computador e permissões do próprio agente | Pergunta | Pergunta | Pergunta |
 
 O pedido mostra o conteúdo inteiro do que será feito. Fechar o ATLAS ou não responder nunca conta como aprovação.

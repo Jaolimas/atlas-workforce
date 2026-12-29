@@ -31,15 +31,27 @@ O ATLAS é um cliente MCP. Em **Conexões**, cada serviço mostra o passo a pass
 
 | Caminho | Serviços |
 |---|---|
-| Conectores da sua conta do Claude | Gmail, Google Drive, Google Agenda, Slack, Figma |
-| Login na página do serviço | Notion, ClickUp, Tavily, Firecrawl, Supabase, Composio |
+| Conectores da sua conta do Claude | Gmail, Google Drive, Google Agenda, Slack, Figma, Meta Ads |
+| Login na página do serviço | Notion, ClickUp, Tavily, Firecrawl, Supabase, TikTok Ads, Higgsfield, Composio |
 | Sem conta | Context7 |
-| Chave ou endereço, cifrado no computador | GitHub, PostgreSQL (só leitura) |
+| Chave ou endereço, cifrado no computador | GitHub, PostgreSQL (só leitura), Open Higgsfield |
 | Pasta | Obsidian e pastas do computador |
-| Pelo Composio | Trello, WhatsApp Business |
+| Pelo Composio | Trello, WhatsApp Business, Instagram, TikTok |
 | Já incluído | Navegador do ATLAS, no lugar de Playwright e Chrome DevTools |
 
-Google e Figma não aceitam o registro automático de aplicativos, por isso passam pela conta do Claude. Uma conexão só vale para as empresas em que você a ligar. O catálogo fica em `core/mcp/catalog.ts`.
+Google, Figma e Meta não aceitam o registro automático do ATLAS, por isso passam pela conta do Claude. O conector da Meta é reconhecido pelo endereço oficial, `https://mcp.facebook.com/ads`, com qualquer nome. O Instagram exige conta profissional.
+
+Em Meta Ads e TikTok Ads, criar, ativar ou alterar qualquer coisa pede a sua aprovação em todos os modos, porque pode gastar dinheiro.
+
+ Uma conexão só vale para as empresas em que você a ligar. O catálogo fica em `core/mcp/catalog.ts`.
+
+### Higgsfield
+Há dois caminhos, e cada pessoa usa a própria conta:
+
+- **Higgsfield:** conexão oficial, com login na página do serviço. Usa os créditos do plano.
+- **Open Higgsfield:** a chave da API, no formato `id:segredo`, a mesma que o openhiggsfield.ai pede. O ATLAS fala direto com `api.higgsfield.ai`; a chave não passa por outro site. Crie a chave e coloque saldo em [open.higgsfield.ai](https://open.higgsfield.ai/api-keys).
+
+Pela chave, o agente consulta o preço, pede a sua aprovação com o valor máximo e salva o resultado em `gerados/`. Se o preço passar do máximo, nada é gerado. Você pode liberar as próximas gerações da empresa no próprio pedido.
 
 ## Chat
 Pela conta do Claude, usando o Claude Code oficial instalado, comanda a empresa. Pela API, com chave ou credenciais já configuradas no computador, só consulta. Veja em [segurança](../SECURITY.md#login-com-a-conta-do-claude) a condição da Anthropic para o login com a conta.

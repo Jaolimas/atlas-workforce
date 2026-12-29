@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.1.0, 29/12/2026
+- Conexões novas: Instagram, TikTok, Meta Ads e TikTok Ads.
+- Higgsfield, com login oficial ou com a sua chave da API (a mesma do openhiggsfield.ai). O agente mostra o preço antes, e o resultado aparece em Arquivos.
+- Cada conexão nova explica também como usar depois de conectar.
+- Criar, ativar ou alterar anúncios pede aprovação em todos os modos, porque pode gastar dinheiro. Exclusões feitas pelo Composio também.
+
 ## 1.0.0, 28/12/2026
 - Primeira versão pública.
 - Explicação completa do programa em [Como o ATLAS funciona](https://github.com/Jaolimas/atlas-workforce/blob/main/docs/COMO-FUNCIONA.md).

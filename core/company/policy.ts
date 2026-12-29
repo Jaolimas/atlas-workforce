@@ -26,6 +26,12 @@ export function ownDocument(root: string, path: unknown, programs = false): bool
 
 const MONEY = /compr(ar|e|a)\b|pag(ar|ue|amento)|assin(ar|e|atura)\b|contrat|transfer|\bpix\b|checkout|purchas|\b(buy|pay|order|subscribe|refund)\b/i, ERASE = /exclu|apag|delet|remov|encerrar conta|erase|trash/i
 const FINAL_TOOL = /(^|[_-])(pay|payments?|purchase|buy|checkout|charge|refund|transfer|subscribe|delete|remove|trash|drop|destroy|erase)([_-]|$)/i
+/** Anúncios gastam dinheiro: nestes serviços, tudo o que não é consulta pergunta. */
+const ADS = /^mcp__(metaads|tiktokads)__/, ADS_SLUG = /ADS_(?!(GET|LIST|READ|SEARCH|BROWSE|FETCH)_)/
+/** Gerar mídia gasta créditos ou saldo: pergunta, e a pessoa pode liberar de vez. O que publica, compra ou aluga pergunta sempre. */
+const STUDIO = /^mcp__(open)?higgsfield__/, STUDIO_ALWAYS = /ads_|gpu|rent|trial|limit|publi|deploy|shar|connect|purchas|contest|secret|member/i
+/** O Composio recebe a ação dentro do pedido, então o nome da ferramenta não diz o que ela faz. */
+const inner = (tool: string, input: unknown) => (tool.startsWith('mcp__composio__') ? (JSON.stringify(input) ?? '').match(/\b[A-Z][A-Z0-9]+(_[A-Z0-9]+)+\b/g) ?? [] : [])
 /** Senhas, chaves e dados do navegador. */
 const SECRET = /\.(ssh|aws|gnupg|kube|docker|netrc|git-credentials|npmrc|env)\b|id_(rsa|ed25519)|credential|login data|cookies|cmdkey|vaultcmd|printenv|env:\*?(\s|$)|appdata(?![\\/]+local[\\/]+temp)/i
 /** Instruções e permissões do próprio agente. */
@@ -69,7 +75,8 @@ export function judge(tool: string, input: Record<string, unknown>, o: { root: s
   if (tool === 'mcp__navegador__clicar' && full) return o.label !== undefined && !isPrivateHost(host(o.page) ?? '') && !MONEY.test(o.label) && !ERASE.test(o.label) ? allow : ask
   if (tool === 'mcp__navegador__clicar') return auto && o.safeClick(input.elemento) ? allow : ask
   if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) return auto && ownDocument(o.root, input.file_path ?? input.notebook_path, full) ? allow : ask
-  if (tool.startsWith('mcp__') && full && !o.readOnly(tool)) return FINAL_TOOL.test((tool.split('__').at(-1) ?? '').replace(/([a-z])([A-Z])/g, '$1_$2')) || /\b(drop|truncate|delete\s+from)\b/i.test(String(input.sql ?? input.query ?? '')) ? ask : allow
+  if (STUDIO.test(tool) && !o.readOnly(tool)) return STUDIO_ALWAYS.test(tool) || FINAL_TOOL.test(tool) ? ask : tool.startsWith('mcp__open') ? remember('gerar:openhiggsfield', 'gerações pagas com a chave do Higgsfield') : remember('gerar:higgsfield', 'o uso dos créditos do Higgsfield')
+  if (tool.startsWith('mcp__') && full && !o.readOnly(tool)) return ADS.test(tool) || inner(tool, input).some(s => FINAL_TOOL.test(s) || ADS_SLUG.test(s)) || FINAL_TOOL.test((tool.split('__').at(-1) ?? '').replace(/([a-z])([A-Z])/g, '$1_$2')) || /\b(drop|truncate|delete\s+from)\b/i.test(String(input.sql ?? input.query ?? '')) ? ask : allow
   if (tool.startsWith('mcp__')) return !o.readOnly(tool) ? ask : auto ? allow : remember(`ler:${tool}`, 'esta consulta')
   if (full && (tool === 'Bash' || tool === 'PowerShell')) return gravely(input.command) ? ask : allow
   if (full && ['Read', 'Glob', 'Grep', 'LS'].includes(tool)) return SECRET.test(`${input.file_path ?? ''} ${input.path ?? ''} ${input.pattern ?? ''}`) ? ask : allow

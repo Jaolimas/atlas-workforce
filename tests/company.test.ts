@@ -71,6 +71,18 @@ function docx(xml: string) {
   end.writeUInt32LE(0x06054b50); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + name.length, 12); end.writeUInt32LE(30 + name.length + data.length, 16)
   return Buffer.concat([local, name, data, dir, name, end])
 }
+describe('anúncios', () => {
+  const go = (t: string, i = {}, autonomy: 'ask' | 'auto' | 'full' = 'full') => judge(t, i, { root: tmpdir(), rules: [], readOnly: x => /_get/.test(x), safeClick: () => false, autonomy }).action
+  it('gastar com anúncio pergunta em todos os modos e consultar não', () => {
+    for (const m of ['ask', 'auto', 'full'] as const) for (const t of ['metaads__ads_activate_entity', 'metaads__ads_create_campaign', 'metaads__ads_boost_ig_post', 'tiktokads__smart_plus_adgroup_budget_update', 'tiktokads__tool_execute']) expect(go(`mcp__${t}`, {}, m)).toBe('ask')
+    expect(go('mcp__metaads__ads_get_ad_entities')).toBe('allow'); expect(go('mcp__tiktokads__report_integrated_get')).toBe('allow')
+  })
+  it('olha a ação que vai dentro do pedido ao Composio', () => {
+    const run = (tool_slug: string) => go('mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL', { tools: [{ tool_slug, arguments: {} }] })
+    for (const s of ['METAADS_CREATE_CAMPAIGN', 'TRELLO_DELETE_CARD', 'INSTAGRAM_DELETE_COMMENT']) expect(run(s)).toBe('ask')
+    for (const s of ['METAADS_GET_INSIGHTS', 'TIKTOK_LIST_VIDEOS', 'TRELLO_ADD_CARDS']) expect(run(s)).toBe('allow')
+  })
+})
 describe('documentos', () => {
   it('atribui ao agente o que um comando ou uma conexão gerou, e não o que já existia', async () => {
     const r = tmp(), by: [string[], string][] = [], w = new WorkLog(r, () => {}, (...x) => by.push(x)), hook = (n: string, tool = 'Bash') => w.hook({ hook_event_name: n, tool_name: tool, tool_use_id: 't1', agent_id: 'a', agent_type: 'lia', tool_input: {} }, 'main')
@@ -107,7 +119,7 @@ it('rotina roda uma vez por dia e recupera só a de hoje', () => {
 
 /** Serviço MCP com login OAuth de verdade (descoberta, registro, PKCE e token), respondendo no lugar do Notion. */
 function service() {
-  const seen: { auth: string | null; url: string }[] = [], codes = new Map<string, string>(), json = (x: unknown, status = 200, headers = {}) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json', ...headers } }); let token = 'segredo-1', valid = true
+  const seen: { auth: string | null; url: string }[] = [], codes = new Map<string, string>(), json = (x: unknown, status = 200, headers = {}) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json', ...headers } }); let token = 'token-isca-1', valid = true
   const handle = async (input: any, init?: any): Promise<Response> => {
     const u = new URL(String(input?.url ?? input)), h = new Headers(init?.headers), body = init?.body ? String(init.body) : ''; seen.push({ auth: h.get('authorization'), url: u.href })
     if (u.pathname.startsWith('/.well-known/oauth-protected-resource')) return json({ resource: 'https://mcp.notion.com/mcp', authorization_servers: ['https://mcp.notion.com'] })
@@ -132,7 +144,7 @@ describe('conexões', () => {
     const t = setup((u, s) => void fetch(s.allow(u))); await t.hub.connect('a', 'notion')
     expect(t.of('notion')).toMatchObject({ state: 'ready', used: true, tools: 2, error: null }); expect(t.of('notion', 'b').used).toBe(false)
     const u = new URL(t.opened[0]); expect(u.searchParams.get('code_challenge_method')).toBe('S256'); expect(u.searchParams.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/)
-    expect(t.vault.get('notion')).toContain('segredo-1'); expect(JSON.stringify([...t.store])).not.toContain('segredo'); expect(JSON.stringify(t.hub.list('a'))).not.toContain('segredo')
+    expect(t.vault.get('notion')).toContain('token-isca-1'); expect(JSON.stringify([...t.store])).not.toContain('token-isca'); expect(JSON.stringify(t.hub.list('a'))).not.toContain('token-isca')
     const g = await t.hub.gear('a'); expect(g.names).toEqual(['mcp__notion__notion_search', 'mcp__notion__criar']); expect([...g.readOnly]).toEqual(['mcp__notion__notion_search']); expect(g.servers.notion).toMatchObject({ type: 'sdk' }); g.close(); expect(Object.keys((await t.hub.gear('b')).servers)).toEqual([])
   })
   it('recusa uma volta forjada, deixa cancelar e avisa quando o acesso vence', async () => {
@@ -143,6 +155,11 @@ describe('conexões', () => {
     const t = setup(() => { throw new Error('não deveria abrir') }); await t.hub.connect('a', 'gmail'); await t.hub.connect('a', 'obsidian'); const g = await t.hub.gear('a')
     expect(g.servers.gmail).toMatchObject({ type: 'claudeai-proxy' }); expect(g.names).toContain('mcp__gmail__search_threads'); expect(g.readOnly.has('mcp__gmail__send')).toBe(false); expect(g.folders).toHaveLength(1)
     await t.hub.remove('gmail'); expect(t.of('gmail').state).toBe('off'); await t.hub.connect('a', 'postgres', 'mysql://x'); expect(t.of('postgres').error).toContain('postgresql://')
+  })
+  it('Meta Ads é reconhecido pelo endereço oficial, não pelo nome', async () => {
+    const of = async (name: string, url: string) => { const h = new ConnectionHub({ setting: () => ({ metaads: '' }), setSetting: () => {} } as never, { secrets: {} as never, openUrl: () => {}, pickFolder: async () => null, account: async () => [{ name, connected: true, config: { type: 'claudeai-proxy', url, id: 'm' }, tools: [{ name: 'ads_create_campaign', readOnly: false }] }] }); h.used = () => ['metaads']; return h.gear('a') }
+    expect((await of('Facebook MCP', 'https://mcp.facebook.com/ads/')).names).toEqual(['mcp__metaads__ads_create_campaign'])
+    for (const url of ['https://exemplo.com/ads', 'https://mcp.facebook.com.exemplo.com/ads']) { const g = await of('Meta Ads', url); expect(g.names).toEqual([]); expect(g.failed).toEqual(['Meta Ads']) }
   })
   it('todo item do catálogo tem um caminho completo', () => { for (const c of CATALOG) { expect(c.id).toMatch(/^[a-z0-9]+$/); if (c.route === 'login') expect(c.url).toMatch(/^https:/); if (c.route === 'claude') expect(c.claude).toBeTruthy(); if (c.route === 'key') expect(c.field).toBeTruthy(); if (c.route !== 'builtin') expect(c.steps.length).toBeGreaterThan(0) } })
 })

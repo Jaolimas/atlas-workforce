@@ -12,6 +12,7 @@ import { log, redact } from '../logger'
 import type { Repository } from '../repository'
 import { carrier, CATALOG, connector, type Connector } from './catalog'
 import { Callback, VaultProvider, type SecretStore } from './oauth'
+import { higgsfieldTools, testHiggsfield } from './higgsfield'
 import { postgresTools, testPostgres } from './postgres'
 
 interface Link { client: Client; tools: Tool[]; close: () => void }
@@ -19,9 +20,13 @@ interface Access { auth?: VaultProvider; headers?: Record<string, string> }
 interface Status { state: ConnectorInfo['state']; error: string | null; detail: string | null; tools: number }
 export interface Gear { servers: Record<string, McpServerConfig>; names: string[]; readOnly: Set<string>; folders: string[]; failed: string[]; close: () => void }
 
+const HIGGSFIELD = [['modelos', true], ['modelo', true], ['estimar', true], ['acompanhar', true], ['enviar_arquivo', false], ['gerar', false]] as const
 const OFF: Status = { state: 'off', error: null, detail: null, tools: 0 }
 const LOGIN_WAIT = 5 * 60_000, clean = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '_')
 const why = (e: unknown) => (e instanceof UserError ? e.message : e instanceof UnauthorizedError || /401|unauthori[sz]ed|invalid_grant/i.test(String(e)) ? 'O serviço recusou o acesso. Conecte de novo.' : /fetch failed|ENOTFOUND|ECONN|timed? ?out|abort/i.test(String(e)) ? 'Não foi possível falar com o serviço. Verifique sua internet.' : 'O serviço não respondeu como esperado. Tente de novo; os detalhes estão no log.')
+
+/** Um conector com endereço oficial só vale por ele: o nome é livre e pode apontar para outro lugar. */
+const matches = (c: Connector, x: AccountConnector) => x.connected && (c.url ? x.config.url.split('?')[0].replace(/\/+$/, '') === c.url : x.name === c.claude)
 
 export interface HubHost { secrets: SecretStore; openUrl: (url: string) => void; pickFolder: (title: string) => Promise<string | null>; account: () => Promise<AccountConnector[]>; fetch?: typeof fetch }
 
@@ -50,7 +55,7 @@ export class ConnectionHub {
     const used = this.used(session)
     return CATALOG.map(c => {
       const s: Status = c.route === 'builtin' ? { ...OFF, state: 'ready' } : this.status.get(carrier(c).id) ?? OFF
-      return { id: c.id, name: c.name, group: c.group, about: c.about, route: c.route, steps: c.steps, note: c.note ?? null, link: c.link ?? null, field: c.field ?? null, ...s, used: c.route === 'builtin' || used.includes(c.id) }
+      return { id: c.id, name: c.name, group: c.group, about: c.about, route: c.route, steps: c.steps, use: c.use ?? [], note: c.note ?? null, link: c.link ?? null, field: c.field ?? null, ...s, used: c.route === 'builtin' || used.includes(c.id) }
     })
   }
   ready(session: string, id: string) { const c = this.list(session).find(x => x.id === id); return !!c && c.used && c.state === 'ready' }
@@ -82,7 +87,7 @@ export class ConnectionHub {
 
   private async folder(c: Connector) { const p = await this.host.pickFolder(c.name); return p ? { detail: p, tools: 0 } : null }
   private async viaClaude(c: Connector, signal: AbortSignal) {
-    const find = async () => (await this.account(true)).find(x => x.name === c.claude && x.connected)
+    const find = async () => (await this.account(true)).find(x => matches(c, x))
     let hit = await find()
     if (!hit) {
       this.host.openUrl('https://claude.ai/settings/connectors')
@@ -94,6 +99,7 @@ export class ConnectionHub {
   private async viaKey(c: Connector, secret?: string) {
     if (!secret) throw new UserError('Preencha o campo para conectar.')
     if (c.id === 'postgres') { await testPostgres(secret); await this.host.secrets.set(c.id, secret); return { detail: null, tools: 1 } }
+    if (c.id === 'openhiggsfield') { await this.host.secrets.set(c.id, await testHiggsfield(secret, this.host.fetch)); return { detail: null, tools: HIGGSFIELD.length } }
     const l = await this.dial(c, { headers: { Authorization: `Bearer ${secret}` } }); l.close(); await this.host.secrets.set(c.id, secret)
     return { detail: null, tools: l.tools.length }
   }
@@ -126,7 +132,8 @@ export class ConnectionHub {
   }
 
   /** Monta as ferramentas das conexões ligadas nesta empresa. Uma que falhe é avisada, sem parar as outras. */
-  async gear(session: string): Promise<Gear> {
+  async gear(session: string, root: string | null = null): Promise<Gear> {
+    const stop = new AbortController()
     const g: Gear = { servers: {}, names: [], readOnly: new Set(), folders: [], failed: [], close: () => {} }, open: Link[] = []
     const all = [...new Set(this.used(session).map(id => connector(id)).filter(c => !!c).map(c => carrier(c)))].filter(c => this.status.get(c.id)?.state === 'ready')
     const add = (id: string, tools: { name: string; read: boolean }[]) => { for (const t of tools) { const n = `mcp__${id}__${clean(t.name)}`; g.names.push(n); if (t.read) g.readOnly.add(n) } }
@@ -134,17 +141,18 @@ export class ConnectionHub {
     await Promise.all(all.map(async c => {
       try {
         if (c.route === 'folder') { const p = this.saved()[c.id]; if (p && existsSync(p)) g.folders.push(p); else throw new UserError('A pasta não existe mais.') }
-        else if (c.route === 'claude') { const hit = (await account).find(x => x.name === c.claude && x.connected); if (!hit) throw new UserError(`O ${c.name} não está mais conectado na sua conta do Claude.`); g.servers[c.id] = hit.config as unknown as McpServerConfig; add(c.id, hit.tools.map(t => ({ name: t.name, read: t.readOnly }))) }
+        else if (c.route === 'claude') { const hit = (await account).find(x => matches(c, x)); if (!hit) throw new UserError(`O ${c.name} não está mais conectado na sua conta do Claude.`); g.servers[c.id] = hit.config as unknown as McpServerConfig; add(c.id, hit.tools.map(t => ({ name: t.name, read: t.readOnly }))) }
         else {
           const secret = c.route === 'key' ? await this.host.secrets.get(c.id) : null
           if (c.route === 'key' && !secret) throw new UserError('A chave não está mais disponível. Conecte de novo.')
           if (c.id === 'postgres') { g.servers[c.id] = postgresTools(secret!); add(c.id, [{ name: 'consultar', read: true }]); return }
+          if (c.id === 'openhiggsfield') { g.servers[c.id] = higgsfieldTools(secret!, root, stop.signal, this.host.fetch); add(c.id, HIGGSFIELD.map(([name, read]) => ({ name, read }))); return }
           const l = await this.dial(c, secret ? { headers: { Authorization: `Bearer ${secret}` } } : { auth: new VaultProvider(this.host.secrets, c.id, 'http://127.0.0.1/callback', null) })
           open.push(l); g.servers[c.id] = bridge(c.id, l) as unknown as McpServerConfig; add(c.id, l.tools.map(t => ({ name: t.name, read: t.annotations?.readOnlyHint === true })))
         }
       } catch (e) { if (!(e instanceof UserError)) log('warn', `Conexão ${c.id} indisponível`, e); g.failed.push(c.name); this.put(c.id, { state: 'error', error: why(e) }) }
     }))
-    g.close = () => { for (const l of open) l.close() }
+    g.close = () => { stop.abort(); for (const l of open) l.close() }
     return g
   }
 }

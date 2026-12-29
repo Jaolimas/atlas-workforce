@@ -19,7 +19,7 @@ export interface DocumentView { path: string; name: string; modified: number; op
 
 export type ConnectorRoute = 'claude' | 'login' | 'key' | 'folder' | 'composio' | 'builtin'
 export interface ConnectorInfo {
-  id: string; name: string; group: string; about: string; route: ConnectorRoute; steps: string[]; note: string | null
+  id: string; name: string; group: string; about: string; route: ConnectorRoute; steps: string[]; use: string[]; note: string | null
   /** Onde a pessoa cria a chave ou autoriza, quando é fora do ATLAS. */
   link: string | null; field: { label: string; placeholder: string } | null
   state: 'off' | 'connecting' | 'ready' | 'error'; error: string | null; detail: string | null; tools: number

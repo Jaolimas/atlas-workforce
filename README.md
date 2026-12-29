@@ -9,7 +9,7 @@
 As imagens e o [vídeo](docs/imagens/demonstracao.mp4) usam a demonstração embutida, com atividade simulada.
 
 ## Instalar
-Baixe `ATLAS-Setup-1.0.0.exe` na [página de versões](https://github.com/Jaolimas/atlas-workforce/releases/latest) e execute. Requer Windows 10 ou 11 de 64 bits. Para comandar a empresa, instale também o [Claude Code](https://code.claude.com/docs/en/setup). O instalador não tem assinatura digital, então o Windows pode mostrar um aviso do SmartScreen.
+Baixe `ATLAS-Setup-1.1.0.exe` na [página de versões](https://github.com/Jaolimas/atlas-workforce/releases/latest) e execute. Requer Windows 10 ou 11 de 64 bits. Para comandar a empresa, instale também o [Claude Code](https://code.claude.com/docs/en/setup). O instalador não tem assinatura digital, então o Windows pode mostrar um aviso do SmartScreen.
 
 ## Usar
 1. **Entrar com a sua conta do Claude**, pelo login oficial do Claude Code. Uma chave da API também serve.

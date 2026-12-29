@@ -2,7 +2,7 @@
 
 Requer Windows 10 ou 11 de 64 bits e uma placa de vídeo com WebGL 2.
 
-1. Execute `ATLAS-Setup-1.0.0.exe`.
+1. Execute `ATLAS-Setup-1.1.0.exe`.
 2. Se aparecer o aviso do SmartScreen, é porque o instalador não é assinado. Confira se o arquivo veio da [página de versões](https://github.com/Jaolimas/atlas-workforce/releases) do projeto, clique em **Mais informações** e em **Executar assim mesmo**.
 3. Escolha a pasta e conclua. A instalação vale para o seu usuário e não pede administrador.
 
