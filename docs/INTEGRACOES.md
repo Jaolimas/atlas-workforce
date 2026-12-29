@@ -55,6 +55,11 @@ Pela chave, o agente consulta o preço, pede a sua aprovação com o valor máxi
 
 A conexão oficial cobra em créditos e não informa o preço em dólar. Por isso pergunta em toda geração.
 
+### GitHub
+Usa o servidor MCP oficial do GitHub, com um token criado por você. O botão abre a página com o nome, a validade de 90 dias e as permissões já preenchidos: ler código e escrever em issues e pull requests. Escolha só os repositórios que os agentes podem ver. Para que enviem arquivos, mude Contents para Read and write.
+
+Ler é livre nos modos Autônomo e Tudo automático. Criar, comentar, enviar código ou aceitar um pull request pede a sua aprovação em todos os modos, também pelo Composio. O login direto não é oferecido porque o GitHub não aceita o registro automático do ATLAS.
+
 ### PostgreSQL
 Use um usuário só de leitura; administradores do servidor são recusados. Fora deste computador, a conexão precisa ser cifrada com certificado conferido. Se o serviço usa um certificado próprio, baixe-o e acrescente `sslmode=verify-full&sslrootcert=caminho` ao endereço.
 

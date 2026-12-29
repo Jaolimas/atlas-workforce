@@ -27,8 +27,8 @@ export function ownDocument(root: string, path: unknown, programs = false): bool
 
 const MONEY = /compr(ar|e|a)\b|pag(ar|ue|amento)|assin(ar|e|atura)\b|contrat|transfer|\bpix\b|checkout|purchas|\b(buy|pay|order|subscribe|refund)\b/i, ERASE = /exclu|apag|delet|remov|encerrar conta|erase|trash/i
 const FINAL_TOOL = /(^|[_-])(pay|payments?|purchase|buy|checkout|charge|refund|transfer|subscribe|delete|remove|trash|drop|destroy|erase)([_-]|$)/i
-/** Anúncios gastam dinheiro: nestes serviços, tudo o que não é consulta pergunta. */
-const ADS = /^mcp__(metaads|tiktokads)__/, ADS_SLUG = /(^|_|meta|google|tiktok|facebook|linkedin)ads_(?!(get|list|read|search|browse|fetch)_)/i
+/** Anúncios gastam dinheiro e o GitHub publica em nome da pessoa: nestes serviços, tudo o que não é consulta pergunta. */
+const ALWAYS = /^mcp__(metaads|tiktokads|github)__/, ALWAYS_SLUG = /((^|_|meta|google|tiktok|facebook|linkedin)ads|^github)_(?!(get|list|read|search|browse|fetch)_)/i
 /** Gerar mídia gasta créditos ou saldo. Pela chave há preço em dólar e a pessoa pode liberar até um teto; a conexão oficial não informa preço, então pergunta sempre. */
 const STUDIO = /^mcp__(open)?higgsfield__/
 /** O Composio recebe a ação dentro do pedido, então o nome da ferramenta não diz o que ela faz. O terminal remoto dele roda qualquer coisa. */
@@ -138,7 +138,7 @@ export function judge(tool: string, input: Record<string, unknown>, o: { root: s
   if (tool === 'mcp__openhiggsfield__enviar_arquivo') return remember('enviar:openhiggsfield', 'enviar arquivos de referência ao Higgsfield')
   if (REMOTE.test(tool)) return ask
   if (STUDIO.test(tool) && !o.readOnly(tool)) return ask
-  if (tool.startsWith('mcp__') && full && !o.readOnly(tool)) return ADS.test(tool) || inner(tool, input).some(s => FINAL_TOOL.test(s) || ADS_SLUG.test(s)) || FINAL_TOOL.test((tool.split('__').at(-1) ?? '').replace(/([a-z])([A-Z])/g, '$1_$2')) || /\b(drop|truncate|delete\s+from)\b/i.test(String(input.sql ?? input.query ?? '')) ? ask : allow
+  if (tool.startsWith('mcp__') && full && !o.readOnly(tool)) return ALWAYS.test(tool) || inner(tool, input).some(s => FINAL_TOOL.test(s) || ALWAYS_SLUG.test(s)) || FINAL_TOOL.test((tool.split('__').at(-1) ?? '').replace(/([a-z])([A-Z])/g, '$1_$2')) || /\b(drop|truncate|delete\s+from)\b/i.test(String(input.sql ?? input.query ?? '')) ? ask : allow
   if (tool.startsWith('mcp__')) return !o.readOnly(tool) ? ask : auto ? allow : remember(`ler:${tool}`, 'esta consulta')
   const roots = [o.root, ...(o.folders ?? [])]
   if (full && (tool === 'Bash' || tool === 'PowerShell')) {

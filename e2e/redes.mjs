@@ -22,6 +22,10 @@ try {
   await app.click('Conexões'); await app.until(`document.querySelectorAll('.connector').length===25`)
   await open('Open Higgsfield'); await shot('80-passo-a-passo'); await app.ev(`${card('Open Higgsfield')}.querySelector('input').focus()`); await app.type('id-de-teste:chave-invalida-de-teste'); await go('Open Higgsfield')
   await app.until(`${card('Open Higgsfield')}.innerText.includes('não aceitou esta chave')`, 'a API real recusa a chave inventada', 30000); await shot('81-chave-recusada'); assert.ok(!app.log().includes('chave-invalida')); console.log('  chave inválida recusada pela API real')
+  await open('GitHub'); await shot('84-github'); await main('globalThis.abertos.length=0'); await app.ev(`${card('GitHub')}.querySelector('a.btn').click()`); let gh; for (let i = 0; i < 50 && !(gh = (await main('return globalThis.abertos'))?.[0]); i++) await wait(100)
+  assert.ok(gh?.startsWith('https://github.com/settings/personal-access-tokens/new?name=ATLAS'), 'página do token')
+  await app.ev(`${card('GitHub')}.querySelector('input').focus()`); await app.type('github_pat_' + 'A'.repeat(22) + '_' + 'B'.repeat(59)); await go('GitHub')
+  await app.until(`${card('GitHub')}.innerText.includes('recusou o acesso')`, 'o GitHub real recusa o token inventado', 30000); await shot('85-github-recusado'); assert.ok(!app.log().includes('BBBBBBBB')); console.log('  GitHub: página do token preenchida e token inválido recusado pelo servidor real')
   for (const [n, host] of [['Higgsfield', 'higgsfield.ai'], ['TikTok Ads', 'business-api.tiktok.com']]) {
     await main('globalThis.abertos.length=0'); await go(n); let u; for (let i = 0; i < 100 && !(u = (await main('return globalThis.abertos'))?.[0]); i++) await wait(200)
     assert.ok(u, n + ' não abriu o login'); const x = new URL(u), r = await fetch(u, { redirect: 'manual' }); assert.equal(x.hostname, host); assert.equal(x.searchParams.get('code_challenge_method'), 'S256'); assert.ok(r.status < 400, `${n}: ${r.status}`)

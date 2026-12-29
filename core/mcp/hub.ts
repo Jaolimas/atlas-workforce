@@ -100,6 +100,10 @@ export class ConnectionHub {
     if (!secret) throw new UserError('Preencha o campo para conectar.')
     if (c.id === 'postgres') { await testPostgres(secret); await this.host.secrets.set(c.id, secret); return { detail: null, tools: 1 } }
     if (c.id === 'openhiggsfield') { await this.host.secrets.set(c.id, await testHiggsfield(secret, this.host.fetch)); return { detail: null, tools: HIGGSFIELD.length } }
+    if (c.id === 'github') {
+      secret = secret.trim()
+      if (!/^(github_pat_|gh[po]_)\w{20,}$/.test(secret)) throw new UserError('Isso não parece um token do GitHub. Ele começa com github_pat_ e precisa ser copiado inteiro.')
+    }
     const l = await this.dial(c, { headers: { Authorization: `Bearer ${secret}` } }); l.close(); await this.host.secrets.set(c.id, secret)
     return { detail: null, tools: l.tools.length }
   }

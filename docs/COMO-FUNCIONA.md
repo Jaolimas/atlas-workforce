@@ -74,7 +74,7 @@ Antes de um agente usar uma ferramenta, o processo principal do ATLAS decide se 
 | Enviar dados por comando, sair da pasta da empresa, código dentro do comando | Pergunta | Pergunta | Pergunta |
 | Gerar mídia pela chave do Open Higgsfield | Pergunta, e você pode liberar até um limite | Igual | Igual |
 | Gerar mídia pela conexão oficial do Higgsfield | Pergunta | Pergunta | Pergunta |
-| Compras, mudanças em anúncios, exclusões em conexões e sites, apagar em massa | Pergunta | Pergunta | Pergunta |
+| Compras, mudanças em anúncios, publicar no GitHub, exclusões em conexões e sites, apagar em massa | Pergunta | Pergunta | Pergunta |
 | Senhas, sistema do computador e permissões do próprio agente | Pergunta | Pergunta | Pergunta |
 
 O pedido mostra o conteúdo inteiro do que será feito. Fechar o ATLAS ou não responder nunca conta como aprovação.

@@ -88,11 +88,15 @@ describe('anúncios', () => {
     for (const m of ['ask', 'auto', 'full'] as const) for (const t of ['metaads__ads_activate_entity', 'metaads__ads_create_campaign', 'metaads__ads_boost_ig_post', 'tiktokads__smart_plus_adgroup_budget_update', 'tiktokads__tool_execute']) expect(go(`mcp__${t}`, {}, m)).toBe('ask')
     expect(go('mcp__metaads__ads_get_ad_entities')).toBe('allow'); expect(go('mcp__tiktokads__report_integrated_get')).toBe('allow')
   })
+  it('publicar no GitHub pergunta em todos os modos e consultar não', () => {
+    for (const m of ['ask', 'auto', 'full'] as const) for (const t of ['push_files', 'create_or_update_file', 'create_pull_request', 'merge_pull_request', 'add_issue_comment', 'create_repository']) expect(go(`mcp__github__${t}`, {}, m)).toBe('ask')
+    expect(go('mcp__github__issue_get')).toBe('allow')
+  })
   it('olha a ação que vai dentro do pedido ao Composio', () => {
     const run = (tool_slug: string) => go('mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL', { tools: [{ tool_slug, arguments: {} }] })
     for (const t of ['REMOTE_BASH_TOOL', 'REMOTE_WORKBENCH']) expect(go(`mcp__composio__COMPOSIO_${t}`, { code: 'x' })).toBe('ask')
-    for (const s of ['METAADS_CREATE_CAMPAIGN', 'TRELLO_DELETE_CARD', 'INSTAGRAM_DELETE_COMMENT', 'trello_delete_card', 'metaads_create_campaign']) expect(run(s)).toBe('ask')
-    for (const s of ['METAADS_GET_INSIGHTS', 'TIKTOK_LIST_VIDEOS', 'TRELLO_ADD_CARDS']) expect(run(s)).toBe('allow')
+    for (const s of ['METAADS_CREATE_CAMPAIGN', 'TRELLO_DELETE_CARD', 'INSTAGRAM_DELETE_COMMENT', 'trello_delete_card', 'metaads_create_campaign', 'GITHUB_CREATE_A_PULL_REQUEST', 'GITHUB_MERGE_A_PULL_REQUEST']) expect(run(s)).toBe('ask')
+    for (const s of ['METAADS_GET_INSIGHTS', 'GITHUB_LIST_REPOSITORY_ISSUES', 'TIKTOK_LIST_VIDEOS', 'TRELLO_ADD_CARDS']) expect(run(s)).toBe('allow')
   })
 })
 describe('documentos', () => {
@@ -172,6 +176,14 @@ describe('conexões', () => {
     const of = async (name: string, url: string) => { const h = new ConnectionHub({ setting: () => ({ metaads: '' }), setSetting: () => {} } as never, { secrets: {} as never, openUrl: () => {}, pickFolder: async () => null, account: async () => [{ name, connected: true, config: { type: 'claudeai-proxy', url, id: 'm' }, tools: [{ name: 'ads_create_campaign', readOnly: false }] }] }); h.used = () => ['metaads']; return h.gear('a') }
     expect((await of('Facebook MCP', 'https://mcp.facebook.com/ads/')).names).toEqual(['mcp__metaads__ads_create_campaign'])
     for (const url of ['https://exemplo.com/ads', 'https://mcp.facebook.com.exemplo.com/ads']) { const g = await of('Meta Ads', url); expect(g.names).toEqual([]); expect(g.failed).toEqual(['Meta Ads']) }
+  })
+  it('GitHub confere o formato do token, tira espaços e só guarda o que o serviço aceitou', async () => {
+    const saved: string[] = [], sent: (string | null)[] = [], token = 'github_pat_' + 'a'.repeat(40)
+    const h = new ConnectionHub({ setting: () => null, setSetting: () => {} } as never, { secrets: { set: async (_: string, v: string) => void saved.push(v), get: async () => null, clear: async () => {} } as never, openUrl: () => {}, pickFolder: async () => null, account: async () => [], fetch: (async (_: unknown, i?: RequestInit) => { sent.push(new Headers(i?.headers).get('authorization')); return new Response('unauthorized', { status: 401 }) }) as never })
+    const of = () => h.list('a').find(x => x.id === 'github')!
+    await h.connect('a', 'github', 'ghx_errado'); expect(of().error).toContain('github_pat_'); expect(sent).toEqual([])
+    await h.connect('a', 'github', `  ${token}\n`); expect(of()).toMatchObject({ state: 'error', error: expect.stringContaining('recusou o acesso') }); expect(sent[0]).toBe(`Bearer ${token}`); expect(saved).toEqual([])
+    const u = new URL(of().link!); expect(u.origin + u.pathname).toBe('https://github.com/settings/personal-access-tokens/new'); expect(u.searchParams.get('contents')).toBe('read')
   })
   it('todo item do catálogo tem um caminho completo', () => { for (const c of CATALOG) { expect(c.id).toMatch(/^[a-z0-9]+$/); if (c.route === 'login') expect(c.url).toMatch(/^https:/); if (c.route === 'claude') expect(c.claude).toBeTruthy(); if (c.route === 'key') expect(c.field).toBeTruthy(); if (c.route !== 'builtin') expect(c.steps.length).toBeGreaterThan(0) } })
 })

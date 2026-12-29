@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.2.1, 29/12/2026
+- GitHub: passo a passo completo, com a página do token já preenchida, e aviso claro quando o token está errado.
+- Criar, comentar, enviar código ou aceitar um pull request no GitHub pede aprovação em todos os modos.
+- Ferramentas de montagem atualizadas.
+
 ## 1.2.0, 29/12/2026
 Versão de segurança. Recomendada para todos.
 - O ATLAS não carrega mais as configurações que vêm dentro da pasta do projeto. `CLAUDE.md`, regras e skills continuam valendo, como texto.
