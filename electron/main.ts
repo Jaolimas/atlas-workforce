@@ -109,7 +109,7 @@ function registerApi(s: AtlasService, chat: ChatService, updater: Updater, recov
     },
     pickDocuments: () => pick('Enviar documentos', DOC_TYPES, MAX_DOC),
     company: async id => chat.company(id), autonomy: async (id, a) => { s.setAutonomy(id, a); return chat.company(id) }, forgetRules: async id => { s.forgetRules(id); return chat.company(id) },
-    cards: async id => conductor.cards(id), answerCard: async (id, card, reply, tokens) => conductor.answer(id, card, reply, taken(tokens)), interviewFiles: async (id, q, tokens, links) => chat.interviewFiles(id, q, taken(tokens), links),
+    spending: async (id, set) => (set ? s.setSpending(id, set.each, set.day) : s.spending(id)), cards: async id => conductor.cards(id), answerCard: async (id, card, reply, tokens) => conductor.answer(id, card, reply, taken(tokens)), interviewFiles: async (id, q, tokens, links) => chat.interviewFiles(id, q, taken(tokens), links),
     routines: async id => conductor.routines(id), saveRoutine: async (id, r) => conductor.saveRoutine(id, r), removeRoutine: async (id, r) => conductor.removeRoutine(id, r),
     connections: async id => hub.list(id), connect: async (id, c, secret) => { if (!s.repo.session(id)) throw new UserError('Sessão não encontrada.'); void hub.connect(id, c, secret ?? undefined) }, connectCancel: async c => hub.cancel(c), useConnection: async (id, c, on) => hub.use(id, c, on), forgetConnection: async c => hub.remove(c),
     needs: async (id, run) => chat.needs(id, run), findNeeds: async id => chat.startNeeds(id),

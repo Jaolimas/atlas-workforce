@@ -51,7 +51,12 @@ Há dois caminhos, e cada pessoa usa a própria conta:
 - **Higgsfield:** conexão oficial, com login na página do serviço. Usa os créditos do plano.
 - **Open Higgsfield:** a chave da API, no formato `id:segredo`, a mesma que o openhiggsfield.ai pede. O ATLAS fala direto com `api.higgsfield.ai`; a chave não passa por outro site. Crie a chave e coloque saldo em [open.higgsfield.ai](https://open.higgsfield.ai/api-keys).
 
-Pela chave, o agente consulta o preço, pede a sua aprovação com o valor máximo e salva o resultado em `gerados/`. Se o preço passar do máximo, nada é gerado. Você pode liberar as próximas gerações da empresa no próprio pedido.
+Pela chave, o agente consulta o preço, pede a sua aprovação com o valor máximo e salva o resultado em `gerados/`. Se o preço passar do máximo, nada é gerado. Você pode liberar as próximas gerações no próprio pedido. A liberação vale até o limite por geração e por dia que você define em Conexões, Open Higgsfield (de início, US$ 1 e US$ 5). Acima dele, o ATLAS volta a perguntar. O total do dia soma o máximo aprovado em cada geração, então nunca fica abaixo do gasto real.
+
+A conexão oficial cobra em créditos e não informa o preço em dólar. Por isso pergunta em toda geração.
+
+### PostgreSQL
+Use um usuário só de leitura; administradores do servidor são recusados. Fora deste computador, a conexão precisa ser cifrada com certificado conferido. Se o serviço usa um certificado próprio, baixe-o e acrescente `sslmode=verify-full&sslrootcert=caminho` ao endereço.
 
 ## Chat
 Pela conta do Claude, usando o Claude Code oficial instalado, comanda a empresa. Pela API, com chave ou credenciais já configuradas no computador, só consulta. Veja em [segurança](../SECURITY.md#login-com-a-conta-do-claude) a condição da Anthropic para o login com a conta.

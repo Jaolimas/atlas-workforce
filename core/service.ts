@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assignSeeds } from '../shared/appearance'
 import type { ActivityEvent, EventQuery, LiveUpdate } from '../shared/events'
-import type { Autonomy, Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, DocumentInfo, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, SessionMemory, Snapshot, WorkItem } from '../shared/types'
+import type { Autonomy, Spending, Agent, AgentModel, AgentStatus, Approval, ApprovalDecision, ApprovalRequest, CompanyProposal, Department, DocumentInfo, LinkStatus, Metrics, OfficeStyle, Preferences, RuntimeKind, Session, SessionMemory, Snapshot, WorkItem } from '../shared/types'
 import { LIMITS, officeModelFor } from '../shared/types'
 import { listDocuments } from './company/documents'
 import { receiveInto, skillNames, type PickedFile } from './company/folders'
@@ -94,7 +94,7 @@ export class AtlasService {
     }
     this.proposals.delete(id)
     this.repo.setSetting(`hooks:${id}`, null)
-    for (const k of ['interview', 'conexoes', 'autonomia', 'regras', 'rotinas', 'conversa', 'execucoes', 'autores', 'documentos', 'necessidades']) this.repo.setSetting(`${k}:${id}`, null)
+    for (const k of ['interview', 'conexoes', 'autonomia', 'regras', 'permissoes', 'gasto', 'rotinas', 'conversa', 'execucoes', 'autores', 'documentos', 'necessidades']) this.repo.setSetting(`${k}:${id}`, null)
     this.repo.removeSession(id)
     try { rmSync(join(this.opts.dir, 'sessoes', id), { recursive: true, force: true }) } catch (e) { log('warn', 'Memória da sessão não removida', e) }
     if (this.repo.prefs().activeSessionId === id) this.setPrefs({ activeSessionId: null })
@@ -168,6 +168,8 @@ export class AtlasService {
     this.repo.tx(() => {
       this.repo.insertStructure({ id: randomUUID(), sessionId: id, name: edit.name.trim(), description: edit.description.trim(), style: edit.style, createdAt: now }, departments, agents)
       this.repo.activate(id, base.runtime, projectPath)
+      // Empresa nova começa no modo Autônomo. As que já existiam continuam como estavam.
+      if (this.repo.setting(`permissoes:${id}`) === null) this.repo.setSetting(`permissoes:${id}`, 'auto')
     })
     this.proposals.delete(id)
     this.repo.setSetting(`interview:${id}`, null)
@@ -317,6 +319,10 @@ export class AtlasService {
   async documents(id: string): Promise<DocumentInfo[]> { const names = new Map(this.need(id).agents.map(a => [a.key, a.name])); return (await listDocuments(this.projectPath(id), this.authors(id))).map(d => ({ ...d, agent: d.agentKey && (names.get(d.agentKey) ?? 'Outro agente') })) }
   autonomy(id: string): Autonomy { return this.repo.setting<Autonomy>(`permissoes:${id}`) ?? 'full' }
   setAutonomy(id: string, a: Autonomy) { this.need(id); this.repo.setSetting(`permissoes:${id}`, a) }
+  /** Quanto as gerações pagas podem gastar sem perguntar. "Hoje" soma o máximo autorizado em cada pedido, então nunca fica abaixo do gasto real. */
+  spending(id: string): Spending { const s = this.repo.setting<Spending & { on: string }>(`gasto:${id}`); return { each: s?.each ?? 1, day: s?.day ?? 5, today: s && s.on === new Date().toDateString() ? s.today : 0 } }
+  setSpending(id: string, each: number, day: number): Spending { if (!this.repo.session(id)) throw new UserError('Sessão não encontrada.'); if (each > day) throw new UserError('O limite por geração não pode passar do limite por dia.'); this.repo.setSetting(`gasto:${id}`, { ...this.spending(id), each, day, on: new Date().toDateString() }); return this.spending(id) }
+  spent(id: string, usd: number) { const s = this.spending(id); this.repo.setSetting(`gasto:${id}`, { ...s, today: s.today + (usd > 0 ? usd : 0), on: new Date().toDateString() }) }
   rules(id: string) { return this.repo.setting<{ key: string; label: string }[]>(`regras:${id}`) ?? [] }
   private addRule(id: string, r: { key: string; label: string }) { this.repo.setSetting(`regras:${id}`, [...this.rules(id).filter(x => x.key !== r.key), r].slice(-200)) }
   forgetRules(id: string) { this.need(id); this.repo.setSetting(`regras:${id}`, null) }

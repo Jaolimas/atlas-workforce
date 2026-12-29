@@ -26,4 +26,6 @@ Acrescente uma migração ao fim da lista em `core/db.ts`. Nunca altere uma já 
 1. Aumente `version` em `package.json` e rode `npm run dist`.
 2. Crie no GitHub uma versão `vX.Y.Z` com o arquivo `ATLAS-Setup-X.Y.Z.exe`. Rascunhos e pré-lançamentos são ignorados pelo botão de atualização.
 
+`node e2e/isolamento.mjs` abre um projeto com configurações hostis no Claude Code instalado, com chave e servidor falsos, e confere que nada delas vale.
+
 `npm run e2e:conta` testa limites do plano, memória por sessão, login, entrevista, aprovações, avaliações, trabalho, conexões e rotinas com a sua conta real do Claude e gasta um pouco do plano.

@@ -65,12 +65,15 @@ Você pode parar a qualquer momento. A conversa continua de onde estava quando o
 
 Antes de um agente usar uma ferramenta, o processo principal do ATLAS decide se libera ou pergunta. **Na dúvida, pergunta.** Há três modos, escolhidos por empresa:
 
-| Ação | Pedir aprovação | Autônomo | Tudo automático (padrão) |
+| Ação | Pedir aprovação | Autônomo (padrão em empresas novas) | Tudo automático |
 |---|---|---|---|
 | Pesquisar e abrir sites | Pergunta | Libera | Libera |
 | Gravar documentos na pasta da empresa | Pergunta | Libera | Libera |
-| Comandos, envios e formulários | Pergunta | Pergunta | Libera |
-| Gerar mídia com o Higgsfield | Pergunta | Pergunta | Pergunta, e você pode liberar |
+| Comandos comuns, conexões e formulários | Pergunta | Pergunta | Libera |
+| Rodar programas e scripts | Pergunta | Pergunta | Pergunta, e você pode liberar |
+| Enviar dados por comando, sair da pasta da empresa, código dentro do comando | Pergunta | Pergunta | Pergunta |
+| Gerar mídia pela chave do Open Higgsfield | Pergunta, e você pode liberar até um limite | Igual | Igual |
+| Gerar mídia pela conexão oficial do Higgsfield | Pergunta | Pergunta | Pergunta |
 | Compras, mudanças em anúncios, exclusões em conexões e sites, apagar em massa | Pergunta | Pergunta | Pergunta |
 | Senhas, sistema do computador e permissões do próprio agente | Pergunta | Pergunta | Pergunta |
 

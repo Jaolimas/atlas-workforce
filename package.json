@@ -1,7 +1,7 @@
 {
   "name": "atlas-workforce",
   "productName": "ATLAS",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "ATLAS - Your AI Workforce, Brought to Life.",
   "author": "ATLAS contributors",
   "license": "MIT",
@@ -15,7 +15,7 @@
     "build:main": "vite build --config vite.main.config.ts && vite build --config vite.preload.config.ts",
     "build": "npm run build:renderer && npm run build:main",
     "start": "npm run build && electron .",
-    "e2e": "npm run build && node e2e/app.mjs && node e2e/trabalho.mjs",
+    "e2e": "npm run build && node e2e/app.mjs && node e2e/trabalho.mjs && node e2e/protecoes.mjs && node e2e/isolamento.mjs",
     "e2e:conta": "npm run build && node e2e/uso.mjs && node e2e/memoria.mjs && node e2e/conta.mjs && node e2e/empresa.mjs && node e2e/avaliacao.mjs && node e2e/rotina.mjs",
     "perf": "node e2e/perf.mjs",
     "assets": "electron scripts/make-assets.cjs",

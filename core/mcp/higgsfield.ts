@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { locate } from '../company/documents'
 import { isPrivateHost } from '../company/policy'
 import { UserError } from '../errors'
+import { reachesPrivate } from '../net'
 import { log } from '../logger'
 
 /** API oficial do Higgsfield, a mesma que o openhiggsfield.ai usa. A chave vai só para este endereço. */
@@ -53,6 +54,7 @@ export function mediaLinks(r: any): string[] {
 async function save(root: string, url: string, name: string, f: Fetch, signal: AbortSignal): Promise<string> {
   const ok = (u: string) => { const x = new URL(u); return x.protocol === 'https:' && !isPrivateHost(x.hostname) }
   if (!ok(url)) throw new Error('endereço inesperado')
+  if (await reachesPrivate(new URL(url).hostname)) throw new Error('endereço inesperado')
   const r = await f(url, { signal }); if (!r.ok || !r.body || (r.url && !ok(r.url))) throw new Error(`download ${r.status}`)
   const type = (r.headers.get('content-type') ?? '').split(';')[0].trim(), byName = extname(new URL(url).pathname).slice(1).toLowerCase()
   const ext = RECEIVE[type] ?? (Object.values(RECEIVE).includes(byName) ? byName : null); if (!ext) throw new Error(`tipo inesperado ${type}`)

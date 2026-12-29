@@ -57,10 +57,15 @@ describe('Open Higgsfield', () => {
     const t = await open(fake({ end: { status: 'nsfw' } })); expect((await t.run('enviar_arquivo', { caminho: '../segredo.png' })).bad).toBe(true); expect((await t.run('gerar', { ...job, endpoint: 'requests/abc/cancel' })).bad).toBe(true)
     expect((await t.run('gerar', job)).text).toContain('Não foi cobrado'); expect(existsSync(join(t.root, 'gerados'))).toBe(false); expect(mediaLinks({ video: { url: 'v' }, audios: [{ url: 'a' }], audio: { url: 'a' } })).toEqual(['a', 'v'])
   })
-  it('gerar pergunta em todos os modos até a pessoa liberar; publicar pergunta sempre', () => {
-    const go = (t: string, autonomy: 'ask' | 'auto' | 'full', rules: string[] = []) => judge(`mcp__${t}`, {}, { root: tmpdir(), rules, readOnly: x => /estimar|show_/.test(x), safeClick: () => false, autonomy }).action
-    for (const m of ['ask', 'auto', 'full'] as const) { expect(go('openhiggsfield__gerar', m)).toBe('ask'); expect(go('higgsfield__generate_video', m)).toBe('ask'); expect(go('openhiggsfield__gerar', m, ['gerar:openhiggsfield'])).toBe('allow') }
-    expect(go('openhiggsfield__estimar', 'full')).toBe('allow'); expect(go('higgsfield__generate_video', 'full', ['gerar:higgsfield'])).toBe('allow')
+  it('não guarda arquivo de um endereço que leva para a rede local', async () => {
+    const t = await open(fake({ end: { status: 'completed', images: [{ url: 'https://localtest.me/a.png' }, { url: 'https://10.0.0.1/a.png' }] } })); await t.run('gerar', job); expect(existsSync(join(t.root, 'gerados', 'capa.png'))).toBe(false)
+  })
+  it('gerar pergunta até a pessoa liberar, e depois só passa dentro do limite dela', () => {
+    const spend = { each: 1, day: 5, today: 0 }, pay = (custo_maximo_usd: unknown, today = 0) => judge('mcp__openhiggsfield__gerar', { custo_maximo_usd }, { root: tmpdir(), rules: ['gerar:openhiggsfield'], spend: { ...spend, today }, readOnly: () => false, safeClick: () => false, autonomy: 'full' }).action
+    for (const [c, d] of [[0.5, 0], [1, 4]] as const) expect(pay(c, d)).toBe('allow'); for (const [c, d] of [[1.01, 0], [1, 4.5], [1000, 0], [0, 0], [-1, 0], ['x', 0], [undefined, 0], [NaN, 0], [Infinity, 0]] as const) expect([c, d, pay(c, d)]).toEqual([c, d, 'ask'])
+    const go = (t: string, autonomy: 'ask' | 'auto' | 'full', rules: string[] = []) => judge(`mcp__${t}`, {}, { root: tmpdir(), rules, readOnly: x => /estimar|show_/.test(x), safeClick: () => false, autonomy, spend }).action
+    for (const m of ['ask', 'auto', 'full'] as const) { expect(go('openhiggsfield__gerar', m)).toBe('ask'); expect(go('higgsfield__generate_video', m)).toBe('ask'); expect(go('higgsfield__generate_video', m, ['gerar:higgsfield'])).toBe('ask') }
+    expect(go('openhiggsfield__estimar', 'full')).toBe('allow')
     for (const t of ['publish_website', 'gpu_rent', 'meta_ads_write', 'delete_project']) expect(go(`higgsfield__${t}`, 'full', ['gerar:higgsfield'])).toBe('ask')
   })
 })

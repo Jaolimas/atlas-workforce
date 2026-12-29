@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ExternalLink, FileUp, FolderOpen, FolderUp, Link2, Plug, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import type { CompanyProposal, ConnectionNeed, ConnectorInfo, NeedsReport } from '../../shared/types'
+import type { CompanyProposal, ConnectionNeed, ConnectorInfo, NeedsReport, Spending } from '../../shared/types'
 import type { PickedDocument } from '../../shared/ipc'
 import { splitLinks } from '../../shared/links'
 import { api, message } from '../api'
@@ -15,6 +15,18 @@ export function useConnections(sessionId: string) {
 const on = (c: ConnectorInfo) => c.used && c.state === 'ready'
 const label = (c: ConnectorInfo) => (on(c) ? 'Pronta' : c.state === 'connecting' ? 'Conectando' : c.state === 'error' ? 'Precisa de atenção' : c.state === 'ready' ? 'Conta conectada, desligada aqui' : 'Não conectada')
 
+/** Teto das gerações que passam sem perguntar, definido só pela pessoa. */
+function SpendLimit({ sessionId }: { sessionId: string }) {
+  const [s, setS] = useState<Spending | null>(null), [each, setEach] = useState(''), [day, setDay] = useState('')
+  const show = (x: Spending | undefined) => { if (x) { setS(x); setEach(String(x.each)); setDay(String(x.day)) } }
+  useEffect(() => { void attempt(() => api.spending(sessionId, null)).then(x => show(x ?? undefined)) }, [sessionId])
+  if (!s) return null
+  const a = Number(each.replace(',', '.')), b = Number(day.replace(',', '.')), ok = each.trim() !== '' && day.trim() !== '' && a >= 0 && b >= a && a <= 1000 && b <= 10_000
+  return <div className="spend"><b>Limite sem perguntar</b><p className="quiet">Vale depois que você liberar as gerações nesta empresa. Acima dele, o ATLAS pergunta. Autorizado hoje: US$ {s.today.toFixed(2)}.</p>
+    <div className="pair"><label className="stack">US$ por geração<input inputMode="decimal" value={each} onChange={e => setEach(e.target.value)} /></label><label className="stack">US$ por dia<input inputMode="decimal" value={day} onChange={e => setDay(e.target.value)} /></label></div>
+    <button className="btn" disabled={!ok || (a === s.each && b === s.day)} onClick={() => void attempt(() => api.spending(sessionId, { each: a, day: b })).then(x => show(x ?? undefined))}>Salvar limite</button></div>
+}
+
 /** Um serviço com o passo a passo para conectar. Usado no painel, na criação da empresa e na conversa. */
 export function Connector({ c, sessionId, need, start = false }: { c: ConnectorInfo; sessionId: string; need?: Pick<ConnectionNeed, 'reason'> & Partial<ConnectionNeed>; start?: boolean }) {
   const [open, setOpen] = useState(start), [secret, setSecret] = useState(''), [sure, setSure] = useState(false), ok = on(c)
@@ -23,7 +35,7 @@ export function Connector({ c, sessionId, need, start = false }: { c: ConnectorI
     <button className="connector-head" aria-expanded={open} onClick={() => setOpen(!open)}><span className="two"><b>{c.name}{need?.required && <em>Necessária</em>}</b><small>{c.about}</small></span><span className="state-text" role="status">{ok && <Check />}{c.state === 'connecting' && <span className="spin" />}{label(c)}</span><ChevronDown className="chev" /></button>
     {need && <p className="why-need">{need.reason}{need.agents && need.agents.length > 0 && <small> Quem usa: {need.agents.join(', ')}.</small>}</p>}
     {open && <div className="connector-body">
-      {c.note && <p className="quiet">{c.note}</p>}{c.detail && <p className="mono wrap">{c.detail}</p>}{ok && c.use.length > 0 && <><b>Como usar</b><ol className="steps">{c.use.map(s => <li key={s}>{s}</li>)}</ol></>}{c.error && <p className="err" role="alert">{c.error}</p>}
+      {c.note && <p className="quiet">{c.note}</p>}{c.detail && <p className="mono wrap">{c.detail}</p>}{ok && c.use.length > 0 && <><b>Como usar</b><ol className="steps">{c.use.map(s => <li key={s}>{s}</li>)}</ol></>}{c.error && <p className="err" role="alert">{c.error}</p>}{ok && c.id === 'openhiggsfield' && <SpendLimit sessionId={sessionId} />}
       {c.route === 'builtin' ? null : ok ? <div className="pair"><button className="btn" onClick={() => void attempt(() => api.useConnection(sessionId, c.id, false))}>Desligar nesta empresa</button>{sure ? <button className="btn danger" onClick={() => { setSure(false); void attempt(() => api.forgetConnection(c.id)) }}>Confirmar: esquecer em todas</button> : <button className="btn" onClick={() => setSure(true)}>Esquecer conta</button>}</div>
         : c.state === 'ready' ? <button className="btn primary" onClick={() => void attempt(() => api.useConnection(sessionId, c.id, true))}><Plug />Usar nesta empresa</button>
         : <><ol className="steps">{c.steps.map(s => <li key={s}>{s}</li>)}</ol>

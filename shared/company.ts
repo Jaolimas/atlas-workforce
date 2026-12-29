@@ -1,6 +1,8 @@
 /** Tipos do que acontece quando a pessoa comanda a empresa pela aba do Claude. */
 /** `full` faz tudo sozinho e só para nas avaliações e no que não dá para desfazer. */
 export type Autonomy = 'ask' | 'auto' | 'full'
+/** Limites em dólar das gerações pagas de uma empresa. */
+export interface Spending { each: number; day: number; today: number }
 export interface Routine { id: string; title: string; time: string; prompt: string; on: boolean; lastRun: number | null; createdAt: number }
 export interface CompanyState { command: boolean; reason: string | null; running: boolean; autonomy: Autonomy; rules: { key: string; label: string }[] }
 

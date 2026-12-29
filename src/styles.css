@@ -156,3 +156,4 @@ pre{margin:0;padding:10px 12px;border-radius:9px;background:rgba(0,0,0,.28);whit
 @container (max-width:540px){.usage{gap:8px 14px;padding-inline:12px}.limit{width:168px}.limit>small>span:first-child:not(:last-child){display:none}}
 
 .memory-notes{max-height:44vh;overflow-y:auto;overflow-wrap:anywhere}
+.spend{display:grid;gap:8px;justify-items:start;border-top:1px solid var(--line);padding-top:10px;width:100%}.spend input{width:120px}

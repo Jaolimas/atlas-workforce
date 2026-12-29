@@ -3,6 +3,7 @@ import type { BrowserState } from '../shared/types'
 import { isPlainLink, toUrl, type BrowserPort, type PageElement } from '../core/company/browser'
 import { isPrivateHost } from '../core/company/policy'
 import { UserError } from '../core/errors'
+import { reachesPrivate } from '../core/net'
 import { PAGE } from './pageScript'
 
 interface Tab { view: WebContentsView; list: Map<number, PageElement>; agent: string | null; error: string | null; used: number }
@@ -24,10 +25,15 @@ export class Browser implements BrowserPort {
   private guard(url: string): string | null {
     try { const u = new URL(url); if (/^(data|blob|about):$/.test(u.protocol)) return null; if (!/^(https?|wss?):$/.test(u.protocol)) return 'Só endereços da web podem ser abertos.'; return isPrivateHost(u.hostname) && !this.allowLocal ? 'Endereços deste computador e da rede local não são abertos aqui.' : null } catch { return 'Este endereço não é válido.' }
   }
+  /** Confere também para onde o nome aponta, com o mesmo DNS que o navegador vai usar. */
+  private async inward(s: Session, url: string) {
+    const u = URL.parse(url); if (this.allowLocal || !u?.hostname || !/^(https?|wss?):$/.test(u.protocol)) return false
+    return reachesPrivate(u.hostname, async h => (await s.resolveHost(h)).endpoints.map(e => e.address))
+  }
   private secure(s: Session) {
     s.setPermissionRequestHandler((_w, _p, cb) => cb(false)); s.setPermissionCheckHandler(() => false); s.setDevicePermissionHandler(() => false)
     s.removeAllListeners('will-download'); s.on('will-download', e => e.preventDefault())
-    s.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !!this.guard(d.url) }))
+    s.webRequest.onBeforeRequest((d, cb) => { if (this.guard(d.url)) cb({ cancel: true }); else void this.inward(s, d.url).then(cancel => cb({ cancel }), () => cb({ cancel: true })) })
   }
   private tab(id: string): Tab {
     let t = this.tabs.get(id); if (t && !t.view.webContents.isDestroyed()) { t.used = Date.now(); return t }
@@ -56,6 +62,7 @@ export class Browser implements BrowserPort {
   private async load(id: string, url: string) {
     const no = this.guard(url) ?? (/^https?:/i.test(url) ? null : 'Só endereços da web podem ser abertos.'); if (no) throw new UserError(no)
     const t = this.tab(id); t.error = null
+    if (await this.inward(t.view.webContents.session, url)) throw new UserError('Endereços deste computador e da rede local não são abertos aqui.')
     // Uma página que redireciona ou é interrompida rejeita a promessa; o que vale é o estado depois dela.
     await Promise.race([t.view.webContents.loadURL(url).catch(() => {}), new Promise(r => setTimeout(r, 25_000))]); this.push(id)
   }

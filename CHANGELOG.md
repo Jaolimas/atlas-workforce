@@ -1,5 +1,14 @@
 # Mudanças
 
+## 1.2.0, 29/12/2026
+Versão de segurança. Recomendada para todos.
+- O ATLAS não carrega mais as configurações que vêm dentro da pasta do projeto. `CLAUDE.md`, regras e skills continuam valendo, como texto.
+- Empresas novas começam no modo Autônomo. As que já existem mantêm o modo escolhido.
+- No modo Tudo automático, passam a perguntar: enviar dados por comando, sair da pasta da empresa, código dentro do comando e endereços muito longos. Programas e scripts perguntam até você liberar.
+- Open Higgsfield: limite por geração e por dia, definido por você em Conexões. A conexão oficial do Higgsfield pergunta em toda geração.
+- PostgreSQL: conexão cifrada obrigatória fora deste computador, só consultas, e usuário administrador recusado. Uma conexão antiga que não atenda a isso precisa ser refeita.
+- Endereços públicos que levam para a rede local são bloqueados no navegador, e mais formatos de senha e chave são ocultados nos registros.
+
 ## 1.1.0, 29/12/2026
 - Conexões novas: Instagram, TikTok, Meta Ads e TikTok Ads.
 - Higgsfield, com login oficial ou com a sua chave da API (a mesma do openhiggsfield.ai). O agente mostra o preço antes, e o resultado aparece em Arquivos.

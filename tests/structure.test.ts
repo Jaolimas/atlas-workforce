@@ -153,5 +153,12 @@ describe('persistência', () => {
   it('remove credenciais dos logs', () => {
     const t = redact('key sk-ant-api03-abc_DEF-123 Authorization: Bearer abc.def url /hooks/abcdefghijklmnopqrstuvwxyz123456 "token":"xyz"')
     for (const s of ['abc_DEF', 'abc.def', 'abcdefghijklmnop', 'xyz"']) expect(t).not.toContain(s)
+    const more = redact(['Authorization: Key ident:valorum', 'postgresql://ana:valordois@db.x.com/y', 'ghp_' + 'a1'.repeat(18), '{"client_secret":"valortres","refresh_token":"valorquatro"}', 'senha: valorcinco', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.valorseis', '-----BEGIN RSA PRIVATE KEY-----\nvalorsete\n-----END RSA PRIVATE KEY-----', 'AKIA' + 'A1B2'.repeat(4)].join('\n'))
+    for (const s of ['valor', 'a1a1', 'A1B2']) expect(more).not.toContain(s); expect(more).toContain('db.x.com'); expect(redact('Abriu https://x.com/a:b e leu o arquivo')).toBe('Abriu https://x.com/a:b e leu o arquivo')
+  })
+  it('empresa nova começa no Autônomo, a antiga mantém o modo, e o gasto do dia zera', () => {
+    const m = makeService(), id = demo(m.svc).session.id; expect(m.svc.autonomy(id)).toBe('auto'); m.svc.repo.setSetting(`permissoes:${id}`, null); expect(m.svc.autonomy(id)).toBe('full')
+    expect(m.svc.spending(id)).toEqual({ each: 1, day: 5, today: 0 }); m.svc.spent(id, 0.75); m.svc.spent(id, -9); m.svc.setSpending(id, 2, 8); expect(m.svc.spending(id)).toEqual({ each: 2, day: 8, today: 0.75 }); expect(() => m.svc.setSpending(id, 9, 8)).toThrow('não pode passar')
+    m.svc.repo.setSetting(`gasto:${id}`, { each: 2, day: 8, today: 7, on: 'ontem' }); expect(m.svc.spending(id).today).toBe(0); m.svc.removeSession(id); expect(m.svc.repo.setting(`gasto:${id}`)).toBeNull(); expect(m.svc.repo.setting(`permissoes:${id}`)).toBeNull(); m.db.close()
   })
 })
